@@ -42,7 +42,7 @@ func _peer_disconnected(gateway_id) -> void:
 			randomize()
 			var generated_token = str(randi()).sha256_text() + str(int(Time.get_unix_time_from_system()))
 			var game_server = "GameServer1"
-			if GameServers.distribute_login_token(generated_token, game_server):
+			if GameServers.distribute_login_token(generated_token, game_server, str(username)):
 				result = true
 				token = generated_token
 			else:

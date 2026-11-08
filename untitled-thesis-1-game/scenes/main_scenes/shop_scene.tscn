@@ -60,7 +60,7 @@ func _ready() -> void:
 	
 	RenderingServer.set_default_clear_color(Color(0.0, 0.184, 0.118, 1.0))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	LoadSystem.load_game()
+	await LoadSystem.load_game()
 	
 	add_character_items()
 	player_selection_anim.play(\"default\")

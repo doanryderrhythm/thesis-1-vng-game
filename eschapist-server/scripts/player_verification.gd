@@ -40,7 +40,9 @@ func verify(player_id, token) -> void:
 			return
 
 		if main_interface.expected_tokens.has(token):
+			var account_name: String = main_interface.expected_tokens[token]
 			main_interface.expected_tokens.erase(token)
+			main_interface.authenticated_accounts[player_id] = account_name
 			awaiting_verification.erase(player_id)
 			main_interface.send_token_verification_result(player_id, true)
 			return

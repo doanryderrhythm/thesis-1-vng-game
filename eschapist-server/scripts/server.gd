@@ -5,11 +5,16 @@ var port = 1909
 var max_players = 100
 
 const TOKEN_LIFETIME_SECONDS: int = 24 * 60 * 60
+const PROFILE_DATABASE_PATH: String = "user://account_profiles.json"
 
-var expected_tokens = []
+var expected_tokens: Dictionary = {}
+var authenticated_accounts: Dictionary = {}
+var account_profiles: Dictionary = {}
+var profile_database_ready: bool = false
 @onready var player_verification_process = $PlayerVerification
 
 func _ready():
+	_load_profile_database()
 	start_server()
 
 func start_server() -> void:
@@ -34,23 +39,21 @@ func _peer_connected(player_id) -> void:
 func _peer_disconnected(player_id) -> void:
 	print("User " + str(player_id) + " disconnected")
 	player_verification_process.cancel(player_id)
+	authenticated_accounts.erase(player_id)
 
 func _on_token_expiration_timeout() -> void:
 	var current_time = Time.get_unix_time_from_system()
 	var token_time
-	if expected_tokens == []:
-		pass
-	else:
-		for i in range(expected_tokens.size() - 1, -1, -1):
-			var token_timestamp = expected_tokens[i].substr(64)
-			if not token_timestamp.is_valid_int():
-				expected_tokens.remove_at(i)
-				continue
-			token_time = token_timestamp.to_int()
-			if token_time > current_time or is_token_expired(token_time, current_time):
-				expected_tokens.remove_at(i)
+	for token in expected_tokens.keys():
+		var token_timestamp = token.substr(64)
+		if not token_timestamp.is_valid_int():
+			expected_tokens.erase(token)
+			continue
+		token_time = token_timestamp.to_int()
+		if token_time > current_time or is_token_expired(token_time, current_time):
+			expected_tokens.erase(token)
 	print("Expected Tokens: ")
-	print(expected_tokens)
+	print(expected_tokens.keys())
 
 func is_token_expired(token_timestamp: int, current_time: int) -> bool:
 	return current_time - token_timestamp >= TOKEN_LIFETIME_SECONDS
@@ -68,5 +71,132 @@ func request_token(player_id) -> void:
 func send_token_verification_result(player_id, result) -> void:
 	rpc_id(player_id, "return_token_verification_results", result)
 
+@rpc("any_peer") func request_profile(request_id: int) -> void:
+	var player_id = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_profile_response(player_id, request_id, false, {})
+		return
+	if not profile_database_ready:
+		_send_profile_response(player_id, request_id, false, {})
+		return
+
+	var account_name: String = authenticated_accounts[player_id]
+	var profile: Dictionary = account_profiles.get(account_name, {})
+	_send_profile_response(player_id, request_id, true, profile)
+
+@rpc("any_peer") func save_profile(profile: Dictionary) -> void:
+	var player_id = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_profile_save_result(player_id, false, "Player is not authenticated")
+		return
+	if not profile_database_ready:
+		_send_profile_save_result(player_id, false, "Profile database is unavailable")
+		return
+	if not _is_valid_profile(profile):
+		_send_profile_save_result(player_id, false, "Profile data has an invalid format")
+		return
+
+	var account_name: String = authenticated_accounts[player_id]
+	var had_previous_profile: bool = account_profiles.has(account_name)
+	var previous_profile: Dictionary = account_profiles.get(account_name, {})
+	account_profiles[account_name] = profile.duplicate(true)
+	var error: Error = _save_profile_database()
+	if error != OK:
+		if had_previous_profile:
+			account_profiles[account_name] = previous_profile
+		else:
+			account_profiles.erase(account_name)
+		_send_profile_save_result(player_id, false, "Could not write profile database (error %d)" % error)
+		return
+
+	_send_profile_save_result(player_id, true, "")
+
+func _send_profile_response(player_id: int, request_id: int, success: bool, profile: Dictionary) -> void:
+	rpc_id(player_id, "profile_response", request_id, success, profile)
+
+func _send_profile_save_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "profile_save_result", success, message)
+
+func _load_profile_database() -> void:
+	if not FileAccess.file_exists(PROFILE_DATABASE_PATH):
+		profile_database_ready = true
+		return
+
+	var file := FileAccess.open(PROFILE_DATABASE_PATH, FileAccess.READ)
+	if file == null:
+		push_error("Could not open profile database (error %d)" % FileAccess.get_open_error())
+		return
+
+	var parsed_data = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed_data) != TYPE_DICTIONARY:
+		push_error("Profile database is not a valid JSON object")
+		return
+
+	for account_name in parsed_data:
+		if typeof(account_name) != TYPE_STRING or typeof(parsed_data[account_name]) != TYPE_DICTIONARY:
+			push_error("Profile database contains an invalid account record")
+			return
+		if not _is_valid_profile(parsed_data[account_name]):
+			push_error("Profile database contains invalid profile data for account " + account_name)
+			return
+
+	account_profiles = parsed_data
+	profile_database_ready = true
+
+func _save_profile_database() -> Error:
+	var file := FileAccess.open(PROFILE_DATABASE_PATH, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+
+	file.store_string(JSON.stringify(account_profiles))
+	var error: Error = file.get_error()
+	file.close()
+	return error
+
+func _is_valid_profile(profile: Dictionary) -> bool:
+	var allowed_fields := [
+		"font_index",
+		"is_tutorial_finished",
+		"total_coins",
+		"unlocked_players",
+		"unlocked_achs",
+		"equipped_player",
+		"normal_result",
+		"terrain_result",
+		"icy_result"
+	]
+	for field in profile:
+		if not allowed_fields.has(field):
+			return false
+
+	var required_integer_fields := ["font_index", "total_coins"]
+	for field in required_integer_fields:
+		if not profile.has(field) or typeof(profile[field]) != TYPE_INT or profile[field] < 0:
+			return false
+	if not profile.has("is_tutorial_finished") or typeof(profile["is_tutorial_finished"]) != TYPE_BOOL:
+		return false
+	if not profile.has("equipped_player") or typeof(profile["equipped_player"]) != TYPE_STRING:
+		return false
+	for field in ["unlocked_players", "unlocked_achs"]:
+		if not profile.has(field) or typeof(profile[field]) != TYPE_ARRAY or profile[field].size() > 1000:
+			return false
+		for value in profile[field]:
+			if typeof(value) != TYPE_STRING or value.length() > 100:
+				return false
+	for field in ["normal_result", "terrain_result", "icy_result"]:
+		if not profile.has(field) or typeof(profile[field]) != TYPE_DICTIONARY:
+			return false
+		for result_field in ["best_score", "best_phase", "best_level", "best_enemies_destroyed"]:
+			if not profile[field].has(result_field) or typeof(profile[field][result_field]) != TYPE_INT or profile[field][result_field] < 0:
+				return false
+	return JSON.stringify(profile).length() <= 65536
+
 @rpc("authority") func return_token_verification_results(_result) -> void:
+	pass
+
+@rpc("authority") func profile_response(_request_id, _success, _profile) -> void:
+	pass
+
+@rpc("authority") func profile_save_result(_success, _message) -> void:
 	pass

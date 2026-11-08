@@ -40,14 +40,14 @@ func _peer_disconnected(game_server_id) -> void:
 		if game_server_list[game_server] == game_server_id:
 			game_server_list.erase(game_server)
 
-func distribute_login_token(token, game_server) -> bool:
+func distribute_login_token(token: String, game_server: String, username: String) -> bool:
 	if not game_server_list.has(game_server):
 		push_error("Cannot distribute login token: game server is not connected: " + str(game_server))
 		return false
 
 	var game_server_peer_id = game_server_list[game_server]
-	rpc_id(game_server_peer_id, "receive_login_token", token)
+	rpc_id(game_server_peer_id, "receive_login_token", token, username)
 	return true
 
-@rpc("any_peer") func receive_login_token(_token) -> void:
+@rpc("any_peer") func receive_login_token(_token, _username) -> void:
 	pass

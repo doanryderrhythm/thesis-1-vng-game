@@ -31,7 +31,17 @@ func get_save_profile() -> Dictionary:
 
 func save_game():
 	var save_file = FileAccess.open("user://save_profile.tsis", FileAccess.WRITE)
+	if save_file == null:
+		push_error("Could not open local save file (error %d)" % FileAccess.get_open_error())
+		return
 
 	var node_data = get_save_profile()
 	var json_string = JSON.stringify(node_data)
 	save_file.store_line(json_string)
+	var error: Error = save_file.get_error()
+	save_file.close()
+	if error != OK:
+		push_error("Could not write local save file (error %d)" % error)
+		return
+
+	Server.submit_profile(node_data)

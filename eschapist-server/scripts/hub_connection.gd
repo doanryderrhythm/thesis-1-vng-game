@@ -34,5 +34,8 @@ func _on_connection_succeeded() -> void:
 func _on_connection_failed() -> void:
 	print("Failed to connect to game server hub")
 
-@rpc("any_peer") func receive_login_token(token) -> void:
-	game_server.expected_tokens.append(token)
+@rpc("any_peer") func receive_login_token(token, username) -> void:
+	if typeof(token) != TYPE_STRING or typeof(username) != TYPE_STRING:
+		push_error("Rejected login token with invalid account data")
+		return
+	game_server.expected_tokens[token] = username
