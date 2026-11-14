@@ -24,6 +24,8 @@ var current_id_x: int = 0
 var current_id_y: int = 0
 
 var player: Player
+var player_name = ""
+var is_login: bool = false
 
 var total_score: int = 0
 var survival_time: float = 0.0

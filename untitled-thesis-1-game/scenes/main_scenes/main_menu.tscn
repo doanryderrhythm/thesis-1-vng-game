@@ -62,15 +62,8 @@ func _ready() -> void:
 	MusicManager.reset_pitch()
 	MusicManager.toggle_filter_effect(false)
 	MusicManager.change_music(MusicManager.main_menu_music)
-	#LoadSystem.load_game()
 	
-	if ProfileManager.player_code == \"\" and ProfileManager.unlocked_codes.is_empty():
-		ProfileManager.player_code = \"player_circle_1-1\"
-		ProfileManager.unlocked_codes.push_back(\"player_circle_1-1\")
-	
-	if not ProfileManager.is_tutorial_finished:
-		tutorial_button.visible = false
-		tutorial_button.set_process_mode(Node.PROCESS_MODE_DISABLED)
+	modify_player_profile()
 	
 	change_font(GameManager.font_index)
 	reload_player_character(ProfileManager.player_code)
@@ -79,6 +72,21 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed(\"login\"):
 		auth_canvas.visible = true
+
+func modify_player_profile() -> void:
+	if GameManager.is_login and GameManager.player_name != \"\":
+		username_text.text = GameManager.player_name
+	
+	if ProfileManager.player_code == \"\" and ProfileManager.unlocked_codes.is_empty():
+		ProfileManager.player_code = \"player_circle_1-1\"
+		ProfileManager.unlocked_codes.push_back(\"player_circle_1-1\")
+	
+	if not ProfileManager.is_tutorial_finished:
+		tutorial_button.visible = false
+		tutorial_button.set_process_mode(Node.PROCESS_MODE_DISABLED)
+	else:
+		tutorial_button.visible = true
+		tutorial_button.set_process_mode(Node.PROCESS_MODE_INHERIT)
 	
 func reload_player_character(player_code: String) -> void:
 	if player_code == \"\":
@@ -131,9 +139,12 @@ func _on_login_button_pressed() -> void:
 
 func finish_authentication_process(username, is_successful: bool) -> void:
 	if is_successful:
-		pass
+		GameManager.is_login = is_successful
+		GameManager.player_name = username
+		username_text.text = GameManager.player_name
+		modify_player_profile()
+		return
 	
-	username_text.text = username
 	login_button.disabled = false
 	register_button.disabled = false
 
@@ -1285,41 +1296,6 @@ label_settings = SubResource("LabelSettings_gl8k6")
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="BackButton" type="TextureButton" parent="UI/Profile" unique_id=201279146]
-modulate = Color(1, 0.5920712, 0.5920712, 1)
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -150.0
-offset_top = 230.0
-offset_right = 150.0
-offset_bottom = 300.0
-grow_horizontal = 2
-grow_vertical = 2
-pivot_offset = Vector2(150, 35)
-texture_normal = ExtResource("1_kt583")
-texture_pressed = ExtResource("2_qd03l")
-texture_hover = ExtResource("3_bi8wh")
-ignore_texture_size = true
-stretch_mode = 0
-script = SubResource("GDScript_kllu6")
-
-[node name="Label" type="Label" parent="UI/Profile/BackButton" unique_id=502117564]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme = ExtResource("7_gl8k6")
-text = "Back"
-label_settings = SubResource("LabelSettings_q3f11")
-horizontal_alignment = 1
-vertical_alignment = 1
-
 [node name="Banner" type="ColorRect" parent="UI/Profile" unique_id=1121593853]
 layout_mode = 1
 anchors_preset = -1
@@ -1360,6 +1336,70 @@ color = Color(0, 0.07983451, 0.15802127, 1)
 
 [node name="Title" parent="UI/Profile/Banner/Cards/IcyCard" index="0" unique_id=1197736584]
 text = "ICY"
+
+[node name="HBoxContainer" type="HBoxContainer" parent="UI/Profile" unique_id=987747032]
+custom_minimum_size = Vector2(0, 70)
+custom_maximum_size = Vector2(-1, 70)
+layout_mode = 1
+anchors_preset = 14
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_top = 230.0
+offset_bottom = 300.0
+grow_horizontal = 2
+grow_vertical = 2
+alignment = 1
+
+[node name="LogoutButton" type="TextureButton" parent="UI/Profile/HBoxContainer" unique_id=1229246647]
+modulate = Color(1, 0.9107346, 0.5921569, 1)
+custom_minimum_size = Vector2(300, 70)
+custom_maximum_size = Vector2(300, 70)
+layout_mode = 2
+texture_normal = ExtResource("1_kt583")
+texture_pressed = ExtResource("2_qd03l")
+texture_hover = ExtResource("3_bi8wh")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_kllu6")
+
+[node name="Label" type="Label" parent="UI/Profile/HBoxContainer/LogoutButton" unique_id=1704227806]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_gl8k6")
+text = "Logout"
+label_settings = SubResource("LabelSettings_q3f11")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BackButton" type="TextureButton" parent="UI/Profile/HBoxContainer" unique_id=201279146]
+modulate = Color(1, 0.5920712, 0.5920712, 1)
+custom_minimum_size = Vector2(300, 70)
+custom_maximum_size = Vector2(300, 70)
+layout_mode = 2
+texture_normal = ExtResource("1_kt583")
+texture_pressed = ExtResource("2_qd03l")
+texture_hover = ExtResource("3_bi8wh")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_kllu6")
+
+[node name="Label" type="Label" parent="UI/Profile/HBoxContainer/BackButton" unique_id=502117564]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_gl8k6")
+text = "Back"
+label_settings = SubResource("LabelSettings_q3f11")
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="PreviousButton" type="TextureButton" parent="UI/Profile" unique_id=1965652739]
 layout_mode = 1
@@ -1769,7 +1809,8 @@ libraries/ = SubResource("AnimationLibrary_gl8k6")
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Terrain/PlayButton" to="." method="_on_play_terrain_button_pressed"]
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Icy/PlayButton" to="." method="_on_play_icy_button_pressed"]
 [connection signal="pressed" from="UI/Warning/BackButton" to="." method="_on_warning_back_button_pressed"]
-[connection signal="pressed" from="UI/Profile/BackButton" to="." method="_on_profile_back_button_pressed"]
+[connection signal="pressed" from="UI/Profile/HBoxContainer/LogoutButton" to="." method="_on_profile_back_button_pressed"]
+[connection signal="pressed" from="UI/Profile/HBoxContainer/BackButton" to="." method="_on_profile_back_button_pressed"]
 [connection signal="pressed" from="UI/Profile/PreviousButton" to="UI/Profile" method="_on_previous_button_pressed"]
 [connection signal="pressed" from="UI/Profile/NextButton" to="UI/Profile" method="_on_next_button_pressed"]
 [connection signal="pressed" from="TutorialCanvas/ExitButton" to="." method="_on_tutorial_exit_button_pressed"]
