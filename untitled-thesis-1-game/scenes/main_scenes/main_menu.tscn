@@ -24,6 +24,8 @@ script/source = "extends Control
 @onready var character_warning: ColorRect = $UI/Warning
 @onready var character_warning_anim: AnimationPlayer = $WarningAnim
 
+@onready var username_text: Label = $UI/ProfileButton/UsernameLabel
+
 @onready var profile: ColorRect = $UI/Profile
 @onready var normal_profile: ProfileCard = $UI/Profile/Banner/Cards/NormalCard
 @onready var terrain_profile: ProfileCard = $UI/Profile/Banner/Cards/TerrainCard
@@ -127,10 +129,11 @@ func _on_login_button_pressed() -> void:
 		print(\"Attempting to login\")
 		Gateway.connect_to_server(username, password, false)
 
-func finish_authentication_process(is_successful: bool) -> void:
+func finish_authentication_process(username, is_successful: bool) -> void:
 	if is_successful:
 		pass
 	
+	username_text.text = username
 	login_button.disabled = false
 	register_button.disabled = false
 
@@ -323,6 +326,9 @@ font_size = 50
 font_size = 40
 
 [sub_resource type="LabelSettings" id="LabelSettings_y4rsf"]
+font_size = 40
+
+[sub_resource type="LabelSettings" id="LabelSettings_k2ipi"]
 font_size = 40
 
 [sub_resource type="LabelSettings" id="LabelSettings_4mf0r"]
@@ -939,6 +945,22 @@ grow_vertical = 2
 text = "Profile"
 label_settings = SubResource("LabelSettings_y4rsf")
 horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="UsernameLabel" type="Label" parent="UI/ProfileButton" unique_id=1615430990]
+modulate = Color(1, 1, 1, 0.54509807)
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -25.0
+offset_right = -10.0
+offset_bottom = 25.0
+grow_vertical = 2
+label_settings = SubResource("LabelSettings_k2ipi")
+horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="ChangeFontButton" type="TextureButton" parent="UI" unique_id=1401487110]

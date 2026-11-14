@@ -12,9 +12,11 @@ var password
 var new_account
 var login_attempt_active: bool = false
 
+var attempt_username = ""
+
 const LOGIN_TIMEOUT_SECONDS: float = 10.0
 
-signal on_connection_finished(is_successful: bool)
+signal on_connection_finished(username, is_successful: bool)
 
 func _ready():
 	pass
@@ -37,6 +39,8 @@ func connect_to_server(_username, _password, _new_account) -> void:
 	gateway_api = SceneMultiplayer.new()
 	
 	username = _username
+	if not _new_account:
+		attempt_username = _username
 	password = _password
 	new_account = _new_account
 	
@@ -132,4 +136,5 @@ func _finish_login_attempt(is_successful: bool) -> void:
 	if multiplayer.server_disconnected.is_connected(_on_connection_failed):
 		multiplayer.server_disconnected.disconnect(_on_connection_failed)
 	multiplayer.multiplayer_peer = null
-	on_connection_finished.emit(is_successful)
+	on_connection_finished.emit(attempt_username, is_successful)
+	attempt_username = ""
