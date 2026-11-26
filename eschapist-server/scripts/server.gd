@@ -137,6 +137,7 @@ func _load_profile_database() -> void:
 		if typeof(account_name) != TYPE_STRING or typeof(parsed_data[account_name]) != TYPE_DICTIONARY:
 			push_error("Profile database contains an invalid account record")
 			return
+		parsed_data[account_name] = _normalize_profile(parsed_data[account_name])
 		if not _is_valid_profile(parsed_data[account_name]):
 			push_error("Profile database contains invalid profile data for account " + account_name)
 			return
@@ -154,22 +155,33 @@ func _save_profile_database() -> Error:
 	file.close()
 	return error
 
-func _is_valid_profile(profile: Dictionary) -> bool:
-	var allowed_fields := [
-		"font_index",
-		"is_tutorial_finished",
-		"total_coins",
-		"unlocked_players",
-		"unlocked_achs",
-		"equipped_player",
-		"normal_result",
-		"terrain_result",
-		"icy_result"
-	]
-	for field in profile:
-		if not allowed_fields.has(field):
-			return false
+func _normalize_profile(profile: Dictionary) -> Dictionary:
+	var normalized := profile.duplicate(true)
+	normalized["font_index"] = normalized.get("font_index", 0)
+	normalized["is_tutorial_finished"] = normalized.get("is_tutorial_finished", false)
+	normalized["total_coins"] = normalized.get("total_coins", 0)
+	normalized["unlocked_players"] = normalized.get("unlocked_players", [])
+	normalized["unlocked_achs"] = normalized.get("unlocked_achs", [])
+	normalized["equipped_player"] = normalized.get("equipped_player", "")
 
+	for field in ["font_index", "total_coins"]:
+		if typeof(normalized[field]) == TYPE_FLOAT and normalized[field] >= 0.0 and normalized[field] == floor(normalized[field]):
+			normalized[field] = int(normalized[field])
+
+	for result_name in ["normal_result", "terrain_result", "icy_result"]:
+		if not normalized.has(result_name):
+			normalized[result_name] = {}
+		if typeof(normalized[result_name]) != TYPE_DICTIONARY:
+			continue
+		var result: Dictionary = normalized[result_name]
+		for result_field in ["best_score", "best_phase", "best_level", "best_enemies_destroyed"]:
+			result[result_field] = result.get(result_field, 0)
+			if typeof(result[result_field]) == TYPE_FLOAT and result[result_field] >= 0.0 and result[result_field] == floor(result[result_field]):
+				result[result_field] = int(result[result_field])
+
+	return normalized
+
+func _is_valid_profile(profile: Dictionary) -> bool:
 	var required_integer_fields := ["font_index", "total_coins"]
 	for field in required_integer_fields:
 		if not profile.has(field) or typeof(profile[field]) != TYPE_INT or profile[field] < 0:
