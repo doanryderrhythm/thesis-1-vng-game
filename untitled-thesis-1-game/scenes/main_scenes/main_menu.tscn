@@ -55,6 +55,7 @@ script/source = "extends Control
 
 func _ready() -> void:
 	Gateway.on_connection_finished.connect(finish_authentication_process)
+	LoadSystem.profile_loaded.connect(_on_profile_loaded)
 	
 	RenderingServer.set_default_clear_color(Color(0.029, 0.0, 0.184, 1.0))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -143,10 +144,19 @@ func finish_authentication_process(username, is_successful: bool) -> void:
 		GameManager.player_name = username
 		username_text.text = GameManager.player_name
 		modify_player_profile()
+		auth_canvas.visible = false
 		return
 	
 	login_button.disabled = false
 	register_button.disabled = false
+
+func _on_profile_loaded(success: bool) -> void:
+	if not success:
+		return
+
+	modify_player_profile()
+	reload_player_character(ProfileManager.player_code)
+	insert_profiles_data()
 
 func _on_play_button_pressed() -> void:
 	if ProfileManager.player_code == \"\":
@@ -381,6 +391,9 @@ font_size = 40
 
 [sub_resource type="LabelSettings" id="LabelSettings_g3b7m"]
 font_size = 32
+
+[sub_resource type="LabelSettings" id="LabelSettings_7c8ea"]
+font_size = 30
 
 [sub_resource type="GDScript" id="GDScript_gl8k6"]
 resource_name = "button_behaviour"
@@ -1372,7 +1385,7 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("7_gl8k6")
 text = "Logout"
-label_settings = SubResource("LabelSettings_q3f11")
+label_settings = SubResource("LabelSettings_7c8ea")
 horizontal_alignment = 1
 vertical_alignment = 1
 

@@ -1,5 +1,7 @@
 extends Node
 
+signal profile_loaded(success: bool)
+
 func load_game() -> void:
 	if Server.is_authenticated:
 		var request_id: int = Server.fetch_profile()
@@ -8,23 +10,29 @@ func load_game() -> void:
 			response = await Server.profile_received
 		if not response[1]:
 			push_error("Could not load the account profile from the dedicated server")
+			profile_loaded.emit(false)
 			return
 		var profile: Dictionary = response[2]
 		if profile.is_empty():
+			profile_loaded.emit(true)
 			return
 		_apply_profile(profile)
+		profile_loaded.emit(true)
 		return
 
-	_load_local_game()
+	var loaded: bool = _load_local_game()
+	profile_loaded.emit(loaded)
 
-func _load_local_game() -> void:
+func _load_local_game() -> bool:
 	if not FileAccess.file_exists("user://save_profile.tsis"):
-		return # Error! We don't have a save to load.
+		return false
 
 	var save_file = FileAccess.open("user://save_profile.tsis", FileAccess.READ)
 	if save_file == null:
 		push_error("Could not open local save file (error %d)" % FileAccess.get_open_error())
-		return
+		return false
+
+	var loaded: bool = false
 	while save_file.get_position() < save_file.get_length():
 		var json_string = save_file.get_line()
 
@@ -38,7 +46,9 @@ func _load_local_game() -> void:
 			continue
 
 		_apply_profile(json.data)
+		loaded = true
 	save_file.close()
+	return loaded
 
 func _apply_profile(node_data: Dictionary) -> void:
 	GameManager.font_index = node_data["font_index"]
