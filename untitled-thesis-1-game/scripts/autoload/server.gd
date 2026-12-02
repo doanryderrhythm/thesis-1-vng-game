@@ -7,14 +7,18 @@ var port = 1909
 var token
 var is_authenticated: bool = false
 var next_profile_request_id: int = 0
+var logout_in_progress: bool = false
+var show_login_after_logout: bool = false
 
 signal profile_received(request_id: int, success: bool, profile: Dictionary)
+signal logged_out
 
 func _ready():
 	pass
 	
 func connect_to_server() -> void:
 	is_authenticated = false
+	network = ENetMultiplayerPeer.new()
 	var response := network.create_client(ip, port)
 	if response != OK:
 		print("Player connection failed: ", response)
@@ -31,6 +35,43 @@ func _on_connection_succeeded() -> void:
 
 func _on_connection_failed() -> void:
 	print("Connection failed")
+	is_authenticated = false
+
+func logout() -> void:
+	if logout_in_progress:
+		return
+	logout_in_progress = true
+
+	SaveSystem.save_game()
+	if is_authenticated:
+		await get_tree().process_frame
+
+	if multiplayer.connected_to_server.is_connected(_on_connection_succeeded):
+		multiplayer.connected_to_server.disconnect(_on_connection_succeeded)
+	if multiplayer.connection_failed.is_connected(_on_connection_failed):
+		multiplayer.connection_failed.disconnect(_on_connection_failed)
+	if multiplayer.server_disconnected.is_connected(_on_connection_failed):
+		multiplayer.server_disconnected.disconnect(_on_connection_failed)
+	multiplayer.multiplayer_peer = null
+	network = ENetMultiplayerPeer.new()
+
+	token = null
+	is_authenticated = false
+	next_profile_request_id = 0
+	GameManager.is_login = false
+	GameManager.player_name = ""
+	GameManager.font_index = 0
+	ProfileManager.reset_profile()
+
+	show_login_after_logout = true
+	logout_in_progress = false
+	logged_out.emit()
+
+	var current_scene := get_tree().current_scene
+	if current_scene == null or current_scene.scene_file_path != "res://scenes/main_scenes/main_menu.tscn":
+		var error := get_tree().change_scene_to_file("res://scenes/main_scenes/main_menu.tscn")
+		if error != OK:
+			push_error("Could not return to the login screen (error %d)" % error)
 
 @rpc("authority") func fetch_token() -> void:
 	rpc_id(1, "return_token", token)

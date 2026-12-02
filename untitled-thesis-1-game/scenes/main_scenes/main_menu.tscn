@@ -56,6 +56,7 @@ script/source = "extends Control
 func _ready() -> void:
 	Gateway.on_connection_finished.connect(finish_authentication_process)
 	LoadSystem.profile_loaded.connect(_on_profile_loaded)
+	Server.logged_out.connect(_on_logged_out)
 	
 	RenderingServer.set_default_clear_color(Color(0.029, 0.0, 0.184, 1.0))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -69,6 +70,8 @@ func _ready() -> void:
 	change_font(GameManager.font_index)
 	reload_player_character(ProfileManager.player_code)
 	insert_profiles_data()
+	if Server.show_login_after_logout:
+		_on_logged_out()
 	
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed(\"login\"):
@@ -149,6 +152,20 @@ func finish_authentication_process(username, is_successful: bool) -> void:
 	
 	login_button.disabled = false
 	register_button.disabled = false
+
+func _on_logged_out() -> void:
+	Server.show_login_after_logout = false
+	GameManager.player_name = \"\"
+	username_text.text = \"\"
+	login_username_input.clear()
+	login_password_input.clear()
+	reg_username_input.clear()
+	reg_password_input.clear()
+	reg_retype_password_input.clear()
+	login_button.disabled = false
+	register_button.disabled = false
+	toggle_register_panel(false)
+	auth_canvas.visible = true
 
 func _on_profile_loaded(success: bool) -> void:
 	if not success:
@@ -269,9 +286,12 @@ func change_font(index: int) -> void:
 		font_theme.default_font = font_normal
 	SaveSystem.save_game()
 
-
 func _on_credits_button_pressed() -> void:
 	get_tree().change_scene_to_file(\"res://scenes/main_scenes/credit_scene.tscn\")
+	pass # Replace with function body.
+
+func _on_logout_button_pressed() -> void:
+	Server.logout()
 	pass # Replace with function body.
 "
 
@@ -1822,7 +1842,7 @@ libraries/ = SubResource("AnimationLibrary_gl8k6")
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Terrain/PlayButton" to="." method="_on_play_terrain_button_pressed"]
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Icy/PlayButton" to="." method="_on_play_icy_button_pressed"]
 [connection signal="pressed" from="UI/Warning/BackButton" to="." method="_on_warning_back_button_pressed"]
-[connection signal="pressed" from="UI/Profile/HBoxContainer/LogoutButton" to="." method="_on_profile_back_button_pressed"]
+[connection signal="pressed" from="UI/Profile/HBoxContainer/LogoutButton" to="." method="_on_logout_button_pressed"]
 [connection signal="pressed" from="UI/Profile/HBoxContainer/BackButton" to="." method="_on_profile_back_button_pressed"]
 [connection signal="pressed" from="UI/Profile/PreviousButton" to="UI/Profile" method="_on_previous_button_pressed"]
 [connection signal="pressed" from="UI/Profile/NextButton" to="UI/Profile" method="_on_next_button_pressed"]
