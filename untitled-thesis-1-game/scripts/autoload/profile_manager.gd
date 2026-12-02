@@ -24,6 +24,22 @@ var bullet_res: BulletStats
 
 signal custom_index_selected
 
+func reset_profile() -> void:
+	is_tutorial_finished = false
+	total_coins = 0
+	normal_result_data = ResultData.new()
+	terrain_result_data = ResultData.new()
+	icy_result_data = ResultData.new()
+	player_code = ""
+	unlocked_codes.clear()
+	unlocked_achs.clear()
+	markers_pos.clear()
+	sprite = null
+	health = 0.0
+	move_speed = 0.0
+	dash_speed = 0.0
+	bullet_res = null
+
 func update_profile(player: PlayerStats) -> void:
 	player_code = player.code
 	character_type = player.character_type
