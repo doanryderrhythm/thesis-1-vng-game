@@ -27,9 +27,13 @@ script/source = "extends Control
 @onready var username_text: Label = $UI/ProfileButton/UsernameLabel
 
 @onready var profile: ColorRect = $UI/Profile
-@onready var normal_profile: ProfileCard = $UI/Profile/Banner/Cards/NormalCard
-@onready var terrain_profile: ProfileCard = $UI/Profile/Banner/Cards/TerrainCard
-@onready var icy_profile: ProfileCard = $UI/Profile/Banner/Cards/IcyCard
+
+@onready var unauthenticated_banner: ColorRect = $UI/Profile/UnauthenticatedBanner
+@onready var authenticated_banner: ColorRect = $UI/Profile/AuthenticatedBanner
+
+@onready var normal_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/NormalCard
+@onready var terrain_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/TerrainCard
+@onready var icy_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/IcyCard
 
 @onready var tutorial_button: TextureButton = $UI/TutorialButton
 @onready var tutorial_canvas: TutorialCanvas = $TutorialCanvas
@@ -69,7 +73,10 @@ func _ready() -> void:
 	
 	change_font(GameManager.font_index)
 	reload_player_character(ProfileManager.player_code)
-	insert_profiles_data()
+	if Server.logged_out:
+		eject_profile_data()
+	else:
+		insert_profiles_data()
 	if Server.show_login_after_logout:
 		_on_logged_out()
 	
@@ -157,6 +164,7 @@ func _on_logged_out() -> void:
 	Server.show_login_after_logout = false
 	GameManager.player_name = \"\"
 	username_text.text = \"\"
+	eject_profile_data()
 	login_username_input.clear()
 	login_password_input.clear()
 	reg_username_input.clear()
@@ -186,6 +194,9 @@ func _on_play_button_pressed() -> void:
 	pass # Replace with function body.
 
 func insert_profiles_data() -> void:
+	unauthenticated_banner.visible = false
+	authenticated_banner.visible = true
+	
 	normal_profile.insert_data(\\
 		ProfileManager.normal_result_data.best_enemies_destroyed, \\
 		ProfileManager.normal_result_data.best_level_reached, \\
@@ -201,6 +212,10 @@ func insert_profiles_data() -> void:
 		ProfileManager.icy_result_data.best_level_reached, \\
 		ProfileManager.icy_result_data.best_successful_phases, \\
 		ProfileManager.icy_result_data.best_score)
+		
+func eject_profile_data() -> void:
+	unauthenticated_banner.visible = true
+	authenticated_banner.visible = false
 
 func show_overlay_info(object, is_toggled: bool) -> void:
 	if is_toggled:
@@ -412,9 +427,6 @@ font_size = 40
 [sub_resource type="LabelSettings" id="LabelSettings_g3b7m"]
 font_size = 32
 
-[sub_resource type="LabelSettings" id="LabelSettings_7c8ea"]
-font_size = 30
-
 [sub_resource type="GDScript" id="GDScript_gl8k6"]
 resource_name = "button_behaviour"
 script/source = "extends TextureButton
@@ -435,6 +447,9 @@ font_size = 50
 
 [sub_resource type="LabelSettings" id="LabelSettings_85jtn"]
 font_size = 50
+
+[sub_resource type="LabelSettings" id="LabelSettings_7c8ea"]
+font_size = 30
 
 [sub_resource type="GDScript" id="GDScript_f6xhk"]
 resource_name = "pause_nav_button"
@@ -1329,7 +1344,8 @@ label_settings = SubResource("LabelSettings_gl8k6")
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Banner" type="ColorRect" parent="UI/Profile" unique_id=1121593853]
+[node name="UnauthenticatedBanner" type="ColorRect" parent="UI/Profile" unique_id=1394454851]
+visible = false
 layout_mode = 1
 anchors_preset = -1
 anchor_top = 0.31500003
@@ -1342,7 +1358,34 @@ grow_vertical = 2
 pivot_offset = Vector2(960, 90)
 color = Color(0.07910311, 0.07910311, 0.07910311, 1)
 
-[node name="Cards" type="Control" parent="UI/Profile/Banner" unique_id=210108455]
+[node name="WarningLabel" type="Label" parent="UI/Profile/UnauthenticatedBanner" unique_id=200623830]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_gl8k6")
+theme_override_font_sizes/font_size = 32
+text = "Please log in to see your profile!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AuthenticatedBanner" type="ColorRect" parent="UI/Profile" unique_id=1121593853]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.31500003
+anchor_right = 1.0
+anchor_bottom = 0.68500006
+offset_top = -0.20004272
+offset_bottom = 0.19995117
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(960, 90)
+color = Color(0.07910311, 0.07910311, 0.07910311, 1)
+
+[node name="Cards" type="Control" parent="UI/Profile/AuthenticatedBanner" unique_id=210108455]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -1350,25 +1393,90 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="NormalCard" parent="UI/Profile/Banner/Cards" unique_id=980893977 instance=ExtResource("9_x6xjm")]
+[node name="NormalCard" parent="UI/Profile/AuthenticatedBanner/Cards" unique_id=960990542 instance=ExtResource("9_x6xjm")]
 layout_mode = 1
 
-[node name="Title" parent="UI/Profile/Banner/Cards/NormalCard" index="0" unique_id=1197736584]
+[node name="Title" parent="UI/Profile/AuthenticatedBanner/Cards/NormalCard" index="0" unique_id=1197736584]
 text = "NORMAL"
 
-[node name="TerrainCard" parent="UI/Profile/Banner/Cards" unique_id=1038220317 instance=ExtResource("9_x6xjm")]
+[node name="TerrainCard" parent="UI/Profile/AuthenticatedBanner/Cards" unique_id=1038220317 instance=ExtResource("9_x6xjm")]
 layout_mode = 1
 color = Color(0.16459775, 0.0753705, 0, 1)
 
-[node name="Title" parent="UI/Profile/Banner/Cards/TerrainCard" index="0" unique_id=1197736584]
+[node name="Title" parent="UI/Profile/AuthenticatedBanner/Cards/TerrainCard" index="0" unique_id=1197736584]
 text = "TERRAIN"
 
-[node name="IcyCard" parent="UI/Profile/Banner/Cards" unique_id=1493023902 instance=ExtResource("9_x6xjm")]
+[node name="IcyCard" parent="UI/Profile/AuthenticatedBanner/Cards" unique_id=1493023902 instance=ExtResource("9_x6xjm")]
 layout_mode = 1
 color = Color(0, 0.07983451, 0.15802127, 1)
 
-[node name="Title" parent="UI/Profile/Banner/Cards/IcyCard" index="0" unique_id=1197736584]
+[node name="Title" parent="UI/Profile/AuthenticatedBanner/Cards/IcyCard" index="0" unique_id=1197736584]
 text = "ICY"
+
+[node name="PreviousButton" type="TextureButton" parent="UI/Profile/AuthenticatedBanner" unique_id=1965652739]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 20.0
+offset_top = -35.0
+offset_right = 320.0
+offset_bottom = 35.0
+grow_vertical = 2
+pivot_offset = Vector2(225, 53)
+texture_normal = ExtResource("1_kt583")
+texture_pressed = ExtResource("2_qd03l")
+texture_hover = ExtResource("3_bi8wh")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_gl8k6")
+
+[node name="Label" type="Label" parent="UI/Profile/AuthenticatedBanner/PreviousButton" unique_id=538768429]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_gl8k6")
+text = "Previous"
+label_settings = SubResource("LabelSettings_b4ly3")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NextButton" type="TextureButton" parent="UI/Profile/AuthenticatedBanner" unique_id=1580673265]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -35.0
+offset_right = -20.0
+offset_bottom = 35.0
+grow_horizontal = 0
+grow_vertical = 2
+pivot_offset = Vector2(225, 53)
+texture_normal = ExtResource("1_kt583")
+texture_pressed = ExtResource("2_qd03l")
+texture_hover = ExtResource("3_bi8wh")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_gl8k6")
+
+[node name="Label" type="Label" parent="UI/Profile/AuthenticatedBanner/NextButton" unique_id=1962051751]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("7_gl8k6")
+text = "Next"
+label_settings = SubResource("LabelSettings_85jtn")
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="HBoxContainer" type="HBoxContainer" parent="UI/Profile" unique_id=987747032]
 custom_minimum_size = Vector2(0, 70)
@@ -1431,71 +1539,6 @@ grow_vertical = 2
 theme = ExtResource("7_gl8k6")
 text = "Back"
 label_settings = SubResource("LabelSettings_q3f11")
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="PreviousButton" type="TextureButton" parent="UI/Profile" unique_id=1965652739]
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 20.0
-offset_top = -35.0
-offset_right = 320.0
-offset_bottom = 35.0
-grow_vertical = 2
-pivot_offset = Vector2(225, 53)
-texture_normal = ExtResource("1_kt583")
-texture_pressed = ExtResource("2_qd03l")
-texture_hover = ExtResource("3_bi8wh")
-ignore_texture_size = true
-stretch_mode = 0
-script = SubResource("GDScript_gl8k6")
-
-[node name="Label" type="Label" parent="UI/Profile/PreviousButton" unique_id=538768429]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme = ExtResource("7_gl8k6")
-text = "Previous"
-label_settings = SubResource("LabelSettings_b4ly3")
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="NextButton" type="TextureButton" parent="UI/Profile" unique_id=1580673265]
-layout_mode = 1
-anchors_preset = 6
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -320.0
-offset_top = -35.0
-offset_right = -20.0
-offset_bottom = 35.0
-grow_horizontal = 0
-grow_vertical = 2
-pivot_offset = Vector2(225, 53)
-texture_normal = ExtResource("1_kt583")
-texture_pressed = ExtResource("2_qd03l")
-texture_hover = ExtResource("3_bi8wh")
-ignore_texture_size = true
-stretch_mode = 0
-script = SubResource("GDScript_gl8k6")
-
-[node name="Label" type="Label" parent="UI/Profile/NextButton" unique_id=1962051751]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme = ExtResource("7_gl8k6")
-text = "Next"
-label_settings = SubResource("LabelSettings_85jtn")
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -1842,10 +1885,10 @@ libraries/ = SubResource("AnimationLibrary_gl8k6")
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Terrain/PlayButton" to="." method="_on_play_terrain_button_pressed"]
 [connection signal="pressed" from="UI/DifficultySelect/Banner/HBoxContainer/Icy/PlayButton" to="." method="_on_play_icy_button_pressed"]
 [connection signal="pressed" from="UI/Warning/BackButton" to="." method="_on_warning_back_button_pressed"]
+[connection signal="pressed" from="UI/Profile/AuthenticatedBanner/PreviousButton" to="UI/Profile" method="_on_previous_button_pressed"]
+[connection signal="pressed" from="UI/Profile/AuthenticatedBanner/NextButton" to="UI/Profile" method="_on_next_button_pressed"]
 [connection signal="pressed" from="UI/Profile/HBoxContainer/LogoutButton" to="." method="_on_logout_button_pressed"]
 [connection signal="pressed" from="UI/Profile/HBoxContainer/BackButton" to="." method="_on_profile_back_button_pressed"]
-[connection signal="pressed" from="UI/Profile/PreviousButton" to="UI/Profile" method="_on_previous_button_pressed"]
-[connection signal="pressed" from="UI/Profile/NextButton" to="UI/Profile" method="_on_next_button_pressed"]
 [connection signal="pressed" from="TutorialCanvas/ExitButton" to="." method="_on_tutorial_exit_button_pressed"]
 [connection signal="pressed" from="AuthCanvas/LoginPanel/LoginButton" to="." method="_on_login_button_pressed"]
 [connection signal="pressed" from="AuthCanvas/LoginPanel/ButtonsContainer/RegisterButton" to="." method="_on_register_from_login_button_pressed"]
@@ -1857,9 +1900,9 @@ libraries/ = SubResource("AnimationLibrary_gl8k6")
 [editable path="UI/DifficultySelect/Banner/HBoxContainer/Normal"]
 [editable path="UI/DifficultySelect/Banner/HBoxContainer/Terrain"]
 [editable path="UI/DifficultySelect/Banner/HBoxContainer/Icy"]
-[editable path="UI/Profile/Banner/Cards/NormalCard"]
-[editable path="UI/Profile/Banner/Cards/TerrainCard"]
-[editable path="UI/Profile/Banner/Cards/IcyCard"]
+[editable path="UI/Profile/AuthenticatedBanner/Cards/NormalCard"]
+[editable path="UI/Profile/AuthenticatedBanner/Cards/TerrainCard"]
+[editable path="UI/Profile/AuthenticatedBanner/Cards/IcyCard"]
 [editable path="TutorialCanvas"]
 [editable path="AuthCanvas/LoginPanel/LoginContainer/UsernameInputBox"]
 [editable path="AuthCanvas/LoginPanel/LoginContainer/PasswordInput"]

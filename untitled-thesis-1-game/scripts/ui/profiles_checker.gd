@@ -1,11 +1,11 @@
 extends ColorRect
 class_name ProfilesChecker
 
-@onready var profiles: Control = $Banner/Cards
+@onready var profiles: Control = $AuthenticatedBanner/Cards
 var profile_index: int = 0
 
-@onready var previous_button: TextureButton = $PreviousButton
-@onready var next_button: TextureButton = $NextButton
+@onready var previous_button: TextureButton = $AuthenticatedBanner/PreviousButton
+@onready var next_button: TextureButton = $AuthenticatedBanner/NextButton
 
 func _ready() -> void:
 	profile_index = 0
