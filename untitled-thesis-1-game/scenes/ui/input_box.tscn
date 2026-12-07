@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://d1dtiy4s1mhg7"]
 
 [ext_resource type="Theme" uid="uid://diygj3e5jlw6y" path="res://themes/text_theme.tres" id="1_ifwep"]
+[ext_resource type="Script" uid="uid://h6vqk3weabp4" path="res://scripts/ui/input_box.gd" id="1_tgxti"]
+[ext_resource type="Texture2D" uid="uid://c60exbrenhp4k" path="res://sprites/secret_password/secret.png" id="2_b08h1"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_d5xl4"]
 content_margin_left = 16.0
@@ -21,6 +23,7 @@ offset_bottom = 60.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0)
+script = ExtResource("1_tgxti")
 
 [node name="Title" type="Label" parent="." unique_id=1981325245]
 custom_minimum_size = Vector2(0, 40)
@@ -55,3 +58,21 @@ theme_override_constants/caret_width = 3
 theme_override_font_sizes/font_size = 32
 theme_override_styles/normal = SubResource("StyleBoxFlat_d5xl4")
 placeholder_text = "placeholder"
+secret = true
+
+[node name="SecretButton" type="TextureButton" parent="LineEdit" unique_id=450821094]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -55.0
+offset_top = -20.0
+offset_right = -15.0
+offset_bottom = 20.0
+grow_horizontal = 0
+grow_vertical = 2
+toggle_mode = true
+texture_normal = ExtResource("2_b08h1")

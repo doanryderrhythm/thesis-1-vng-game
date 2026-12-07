@@ -31,6 +31,8 @@ script/source = "extends Control
 @onready var unauthenticated_banner: ColorRect = $UI/Profile/UnauthenticatedBanner
 @onready var authenticated_banner: ColorRect = $UI/Profile/AuthenticatedBanner
 
+@onready var logout_button: TextureButton = $UI/Profile/HBoxContainer/LogoutButton
+
 @onready var normal_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/NormalCard
 @onready var terrain_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/TerrainCard
 @onready var icy_profile: ProfileCard = $UI/Profile/AuthenticatedBanner/Cards/IcyCard
@@ -50,6 +52,9 @@ script/source = "extends Control
 @onready var reg_password_input: LineEdit = $AuthCanvas/RegisterPanel/RegisterContainer/PasswordInput/LineEdit
 @onready var reg_retype_password_input: LineEdit = $AuthCanvas/RegisterPanel/RegisterContainer/RetypePasswordInput/LineEdit
 @onready var register_button: TextureButton = $AuthCanvas/RegisterPanel/RegisterButton
+
+@onready var achievements_button: TextureButton = $UI/AchievementsButton
+@onready var shop_button: TextureButton = $UI/ShopButton
 
 @onready var font_theme: Theme = preload(\"res://themes/text_theme.tres\")
 @onready var font_pixel: FontFile = preload(\"res://fonts/04B_03__.TTF\")
@@ -73,16 +78,12 @@ func _ready() -> void:
 	
 	change_font(GameManager.font_index)
 	reload_player_character(ProfileManager.player_code)
-	if Server.logged_out:
+	if not GameManager.is_login:
 		eject_profile_data()
 	else:
 		insert_profiles_data()
 	if Server.show_login_after_logout:
 		_on_logged_out()
-	
-func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed(\"login\"):
-		auth_canvas.visible = true
 
 func modify_player_profile() -> void:
 	if GameManager.is_login and GameManager.player_name != \"\":
@@ -98,6 +99,10 @@ func modify_player_profile() -> void:
 	else:
 		tutorial_button.visible = true
 		tutorial_button.set_process_mode(Node.PROCESS_MODE_INHERIT)
+	
+	logout_button.visible = true
+	achievements_button.disabled = false
+	shop_button.disabled = false
 	
 func reload_player_character(player_code: String) -> void:
 	if player_code == \"\":
@@ -184,6 +189,10 @@ func _on_profile_loaded(success: bool) -> void:
 	insert_profiles_data()
 
 func _on_play_button_pressed() -> void:
+	if not Server.is_authenticated:
+		auth_canvas.visible = true
+		return
+	
 	if ProfileManager.player_code == \"\":
 		character_warning_anim.play(\"default\")
 		show_overlay_info(character_warning, true)
@@ -216,6 +225,10 @@ func insert_profiles_data() -> void:
 func eject_profile_data() -> void:
 	unauthenticated_banner.visible = true
 	authenticated_banner.visible = false
+	
+	logout_button.visible = false
+	achievements_button.disabled = true
+	shop_button.disabled = true
 
 func show_overlay_info(object, is_toggled: bool) -> void:
 	if is_toggled:
@@ -337,6 +350,10 @@ script/source = "extends TextureButton
 @onready var text: Label = $Label
 
 func _process(_delta: float) -> void:
+	if disabled == true:
+		text.label_settings.font_color = Color.BLACK
+		return
+	
 	if is_hovered() and disabled == false:
 		text.label_settings.font_color = Color.BLACK
 	else:
@@ -353,6 +370,10 @@ script/source = "extends TextureButton
 @onready var text: Label = $Label
 
 func _process(_delta: float) -> void:
+	if disabled == true:
+		text.label_settings.font_color = Color.BLACK
+		return
+	
 	if is_hovered() and disabled == false:
 		text.label_settings.font_color = Color.BLACK
 	else:
@@ -1607,6 +1628,10 @@ text = "username"
 
 [node name="LineEdit" parent="AuthCanvas/LoginPanel/LoginContainer/UsernameInputBox" index="1" unique_id=1603760894]
 placeholder_text = "type here"
+secret = false
+
+[node name="SecretButton" parent="AuthCanvas/LoginPanel/LoginContainer/UsernameInputBox/LineEdit" index="0" unique_id=450821094]
+visible = false
 
 [node name="PasswordInput" parent="AuthCanvas/LoginPanel/LoginContainer" unique_id=780246873 instance=ExtResource("13_q3f11")]
 layout_mode = 2
@@ -1616,7 +1641,9 @@ text = "password"
 
 [node name="LineEdit" parent="AuthCanvas/LoginPanel/LoginContainer/PasswordInput" index="1" unique_id=1603760894]
 placeholder_text = "password"
-secret = true
+
+[node name="SecretButton" parent="AuthCanvas/LoginPanel/LoginContainer/PasswordInput/LineEdit" index="0" unique_id=450821094]
+button_pressed = true
 
 [node name="LoginButton" type="TextureButton" parent="AuthCanvas/LoginPanel" unique_id=2067659343]
 modulate = Color(0.5019608, 1, 0.74771607, 1)
@@ -1758,6 +1785,10 @@ text = "username"
 
 [node name="LineEdit" parent="AuthCanvas/RegisterPanel/RegisterContainer/UsernameInputBox" index="1" unique_id=1603760894]
 placeholder_text = "type here"
+secret = false
+
+[node name="SecretButton" parent="AuthCanvas/RegisterPanel/RegisterContainer/UsernameInputBox/LineEdit" index="0" unique_id=450821094]
+visible = false
 
 [node name="PasswordInput" parent="AuthCanvas/RegisterPanel/RegisterContainer" unique_id=1308620418 instance=ExtResource("13_q3f11")]
 layout_mode = 2
@@ -1767,7 +1798,9 @@ text = "password"
 
 [node name="LineEdit" parent="AuthCanvas/RegisterPanel/RegisterContainer/PasswordInput" index="1" unique_id=1603760894]
 placeholder_text = "password"
-secret = true
+
+[node name="SecretButton" parent="AuthCanvas/RegisterPanel/RegisterContainer/PasswordInput/LineEdit" index="0" unique_id=450821094]
+button_pressed = true
 
 [node name="RetypePasswordInput" parent="AuthCanvas/RegisterPanel/RegisterContainer" unique_id=923382185 instance=ExtResource("13_q3f11")]
 layout_mode = 2
@@ -1777,7 +1810,9 @@ text = "retype password"
 
 [node name="LineEdit" parent="AuthCanvas/RegisterPanel/RegisterContainer/RetypePasswordInput" index="1" unique_id=1603760894]
 placeholder_text = "password"
-secret = true
+
+[node name="SecretButton" parent="AuthCanvas/RegisterPanel/RegisterContainer/RetypePasswordInput/LineEdit" index="0" unique_id=450821094]
+button_pressed = true
 
 [node name="RegisterButton" type="TextureButton" parent="AuthCanvas/RegisterPanel" unique_id=981781152]
 modulate = Color(0.5019608, 0.8980392, 1, 1)
