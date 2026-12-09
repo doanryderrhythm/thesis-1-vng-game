@@ -70,8 +70,8 @@ func _ready() -> void:
 	coin_count_label.text = str(ProfileManager.total_coins)
 	
 	await get_tree().process_frame
+	await get_tree().process_frame
 	
-	item_size = character_list_ui.get_child(0).size.x
 	character_index = 0
 	select_character()
 	
@@ -110,8 +110,13 @@ func add_character_items() -> void:
 		new_item.insert_player_stats(player)
 
 func select_character() -> void:
-	control_ui.position = Vector2(-(item_size / 2 + \\
-		character_index * (character_list_ui.get_theme_constant(\"separation\") + item_size)), 0)
+	var selected_item = character_list_ui.get_child(character_index)
+
+	item_size = selected_item.size.x
+	var target_x = selected_item.position.x
+
+	control_ui.position.x = -target_x - item_size / 2
+	control_ui.position.y = 0
 	
 	skin_stats = character_list_ui.get_child(character_index).player_stats
 	
@@ -824,6 +829,7 @@ anchor_bottom = 1.0
 offset_right = 1920.0012
 grow_vertical = 2
 theme_override_constants/separation = 5
+alignment = 1
 
 [node name="Highlighter" type="TextureRect" parent="CanvasLayer/CharacterListBackground" unique_id=2124223199]
 layout_mode = 1
