@@ -1,0 +1,67 @@
+[gd_scene format=3 uid="uid://by7iqlfml0jps"]
+
+[ext_resource type="Theme" uid="uid://diygj3e5jlw6y" path="res://themes/text_theme.tres" id="1_n6r8c"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_tr63c"]
+font_size = 40
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(0, 0)
+
+[sub_resource type="LabelSettings" id="LabelSettings_wxek8"]
+font_size = 30
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(0, 0)
+
+[node name="RoomItem" type="ColorRect" unique_id=865085179]
+custom_minimum_size = Vector2(1050, 80)
+color = Color(0, 0, 0, 0.6156863)
+
+[node name="NameLabel" type="Label" parent="." unique_id=783882554]
+custom_minimum_size = Vector2(493.5, 80)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.015
+anchor_right = 0.485
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_n6r8c")
+text = "room name"
+label_settings = SubResource("LabelSettings_tr63c")
+vertical_alignment = 1
+autowrap_mode = 1
+text_overrun_behavior = 1
+
+[node name="RoomTypeLabel" type="Label" parent="." unique_id=392441105]
+custom_minimum_size = Vector2(273, 80)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.495
+anchor_right = 0.755
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_n6r8c")
+text = "room type"
+label_settings = SubResource("LabelSettings_wxek8")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 1
+text_overrun_behavior = 1
+
+[node name="PlayersLabel" type="Label" parent="." unique_id=997577382]
+custom_minimum_size = Vector2(246.75, 80)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.765
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_n6r8c")
+text = "x players"
+label_settings = SubResource("LabelSettings_wxek8")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 1
+text_overrun_behavior = 1
