@@ -53,6 +53,7 @@ script/source = "extends Control
 @onready var reg_retype_password_input: LineEdit = $AuthCanvas/RegisterPanel/RegisterContainer/RetypePasswordInput/LineEdit
 @onready var register_button: TextureButton = $AuthCanvas/RegisterPanel/RegisterButton
 
+@onready var collaborate_button: TextureButton = $UI/CollaborateButton
 @onready var achievements_button: TextureButton = $UI/AchievementsButton
 @onready var shop_button: TextureButton = $UI/ShopButton
 
@@ -101,6 +102,7 @@ func modify_player_profile() -> void:
 		tutorial_button.set_process_mode(Node.PROCESS_MODE_INHERIT)
 	
 	logout_button.visible = true
+	collaborate_button.disabled = false
 	achievements_button.disabled = false
 	shop_button.disabled = false
 	
@@ -227,6 +229,7 @@ func eject_profile_data() -> void:
 	authenticated_banner.visible = false
 	
 	logout_button.visible = false
+	collaborate_button.disabled = true
 	achievements_button.disabled = true
 	shop_button.disabled = true
 
@@ -255,6 +258,10 @@ func _on_play_terrain_button_pressed() -> void:
 
 func _on_play_icy_button_pressed() -> void:
 	start_game(GameManager.LevelType.LEVEL_ICY)
+	pass # Replace with function body.
+
+func _on_collaborate_button_pressed() -> void:
+	get_tree().change_scene_to_file(\"res://scenes/main_scenes/online_rooms.tscn\")
 	pass # Replace with function body.
 
 func _on_achievement_button_pressed() -> void:
@@ -359,6 +366,9 @@ func _process(_delta: float) -> void:
 	else:
 		text.label_settings.font_color = Color.WHITE
 "
+
+[sub_resource type="LabelSettings" id="LabelSettings_loj0b"]
+font_size = 50
 
 [sub_resource type="LabelSettings" id="LabelSettings_qd03l"]
 font_size = 50
@@ -869,8 +879,8 @@ label_settings = SubResource("LabelSettings_bi8wh")
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="AchievementsButton" type="TextureButton" parent="UI" unique_id=2131830801]
-modulate = Color(0.6315303, 0.8329358, 1, 1)
+[node name="CollaborateButton" type="TextureButton" parent="UI" unique_id=907287559]
+modulate = Color(0.8244849, 0.6313726, 1, 1)
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -880,6 +890,40 @@ offset_left = -225.0
 offset_top = 80.0
 offset_right = 225.0
 offset_bottom = 185.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(225, 53)
+theme = ExtResource("7_gl8k6")
+texture_normal = ExtResource("1_kt583")
+texture_pressed = ExtResource("2_qd03l")
+texture_hover = ExtResource("3_bi8wh")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_bi8wh")
+
+[node name="Label" type="Label" parent="UI/CollaborateButton" unique_id=228436093]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "Collaborate"
+label_settings = SubResource("LabelSettings_loj0b")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AchievementsButton" type="TextureButton" parent="UI" unique_id=2131830801]
+modulate = Color(0.6315303, 0.8329358, 1, 1)
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -465.0
+offset_top = 195.0
+offset_right = -15.0
+offset_bottom = 300.0
 grow_horizontal = 2
 grow_vertical = 2
 pivot_offset = Vector2(225, 53)
@@ -910,9 +954,9 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -225.0
+offset_left = 15.0
 offset_top = 195.0
-offset_right = 225.0
+offset_right = 465.0
 offset_bottom = 300.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -1908,6 +1952,7 @@ libraries/ = SubResource("AnimationLibrary_x6xjm")
 libraries/ = SubResource("AnimationLibrary_gl8k6")
 
 [connection signal="pressed" from="UI/PlayButton" to="." method="_on_play_button_pressed"]
+[connection signal="pressed" from="UI/CollaborateButton" to="." method="_on_collaborate_button_pressed"]
 [connection signal="pressed" from="UI/AchievementsButton" to="." method="_on_achievement_button_pressed"]
 [connection signal="pressed" from="UI/ShopButton" to="." method="_on_shop_button_pressed"]
 [connection signal="pressed" from="UI/CreditsButton" to="." method="_on_credits_button_pressed"]

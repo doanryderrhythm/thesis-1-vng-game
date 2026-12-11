@@ -1,0 +1,391 @@
+[gd_scene format=3 uid="uid://d7ce886crhce"]
+
+[ext_resource type="Script" uid="uid://c1gkwj7nvh3y8" path="res://scripts/main/online_lobby.gd" id="1_thjdd"]
+[ext_resource type="Shader" uid="uid://dpqb3l5tdyisr" path="res://shaders/scroll.gdshader" id="2_csa7b"]
+[ext_resource type="Texture2D" uid="uid://btoh15dqs60rd" path="res://sprites/ui/scroll_background.png" id="3_0a8vo"]
+[ext_resource type="Theme" uid="uid://diygj3e5jlw6y" path="res://themes/text_theme.tres" id="4_ir4l2"]
+[ext_resource type="PackedScene" uid="uid://d1dtiy4s1mhg7" path="res://scenes/ui/input_box.tscn" id="5_3nvmv"]
+[ext_resource type="Texture2D" uid="uid://br46pgblghmvf" path="res://sprites/ui/pause_button_unselected.png" id="6_gfrxn"]
+[ext_resource type="Texture2D" uid="uid://b2nua0rf6jexh" path="res://sprites/ui/pause_button_pressed.png" id="7_jfu2o"]
+[ext_resource type="Texture2D" uid="uid://r0ku0idq14xt" path="res://sprites/ui/pause_button_selected.png" id="8_xqtus"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bsm2i"]
+shader = ExtResource("2_csa7b")
+shader_parameter/speed = 0.1
+
+[sub_resource type="LabelSettings" id="LabelSettings_0k7xv"]
+font_size = 80
+shadow_size = 5
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(5, 5)
+
+[sub_resource type="LabelSettings" id="LabelSettings_thjdd"]
+font_size = 40
+shadow_size = 5
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(5, 5)
+
+[sub_resource type="LabelSettings" id="LabelSettings_klfot"]
+font_size = 40
+shadow_color = Color(0, 0, 0, 1)
+shadow_offset = Vector2(0, 0)
+
+[sub_resource type="GDScript" id="GDScript_rngjf"]
+script/source = "extends TextureButton
+
+@onready var text: Label = $Label
+
+func _process(_delta: float) -> void:
+	if is_hovered():
+		text.label_settings.font_color = Color.BLACK
+	else:
+		text.label_settings.font_color = Color.WHITE
+"
+
+[sub_resource type="LabelSettings" id="LabelSettings_ujo3m"]
+font_size = 30
+
+[sub_resource type="LabelSettings" id="LabelSettings_ihqv2"]
+font_size = 30
+
+[sub_resource type="LabelSettings" id="LabelSettings_07qn8"]
+font_size = 30
+
+[sub_resource type="LabelSettings" id="LabelSettings_7oyt7"]
+font_size = 50
+
+[node name="Lobby" type="Control" unique_id=1659216542]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_thjdd")
+
+[node name="LobbyUI" type="CanvasLayer" parent="." unique_id=1797748923]
+
+[node name="Scroll" type="TextureRect" parent="LobbyUI" unique_id=157382704]
+modulate = Color(1, 1, 1, 0.23529412)
+texture_repeat = 2
+material = SubResource("ShaderMaterial_bsm2i")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_0a8vo")
+stretch_mode = 1
+
+[node name="Title" type="Label" parent="LobbyUI" unique_id=99635506]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 50.0
+offset_right = 280.0
+offset_bottom = 130.0
+grow_horizontal = 2
+theme = ExtResource("4_ir4l2")
+text = "Lobby"
+label_settings = SubResource("LabelSettings_0k7xv")
+horizontal_alignment = 1
+
+[node name="RoomName" type="Label" parent="LobbyUI" unique_id=426765220]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 135.0
+offset_right = 280.0
+offset_bottom = 215.0
+grow_horizontal = 2
+theme = ExtResource("4_ir4l2")
+text = "Room Name"
+label_settings = SubResource("LabelSettings_thjdd")
+horizontal_alignment = 1
+
+[node name="NewRoomPanel" type="Panel" parent="LobbyUI" unique_id=344561469]
+anchors_preset = -1
+anchor_left = 0.05
+anchor_top = 0.205
+anchor_right = 0.33
+anchor_bottom = 0.89800006
+offset_left = -0.480011
+offset_top = 0.43998718
+offset_right = 0.47998047
+offset_bottom = 0.15991211
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(540, 400)
+size_flags_horizontal = 4
+
+[node name="Instruction" type="Label" parent="LobbyUI/NewRoomPanel" unique_id=1606074691]
+layout_mode = 1
+offset_top = -85.0
+offset_right = 560.0
+offset_bottom = -4.9999847
+theme = ExtResource("4_ir4l2")
+text = "Room info"
+label_settings = SubResource("LabelSettings_klfot")
+vertical_alignment = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="LobbyUI/NewRoomPanel" unique_id=520630160]
+custom_minimum_size = Vector2(518, 80)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.875
+offset_left = -259.0
+offset_right = 259.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 15
+alignment = 1
+
+[node name="RoomNameInputBox" parent="LobbyUI/NewRoomPanel/VBoxContainer" unique_id=432676371 instance=ExtResource("5_3nvmv")]
+custom_minimum_size = Vector2(518, 110)
+layout_mode = 2
+
+[node name="Title" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox" index="0" unique_id=1981325245]
+text = "room name"
+
+[node name="LineEdit" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox" index="1" unique_id=1603760894]
+custom_minimum_size = Vector2(518, 70)
+anchors_preset = 12
+anchor_left = 0.0
+anchor_right = 1.0
+offset_left = 0.0
+offset_top = -40.0
+offset_right = 0.0
+placeholder_text = "room name"
+
+[node name="SecretButton" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox/LineEdit" index="0" unique_id=450821094]
+visible = false
+
+[node name="RoomTypeSelection" type="ColorRect" parent="LobbyUI/NewRoomPanel/VBoxContainer" unique_id=1033117235]
+custom_minimum_size = Vector2(518, 110)
+custom_maximum_size = Vector2(-1, 110)
+layout_mode = 2
+color = Color(0, 0, 0, 0)
+
+[node name="Title" type="Label" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection" unique_id=1389958991]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 16.0
+grow_horizontal = 2
+theme = ExtResource("4_ir4l2")
+theme_override_font_sizes/font_size = 30
+text = "room type"
+vertical_alignment = 1
+
+[node name="HBoxContainer" type="HBoxContainer" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection" unique_id=1890612102]
+custom_minimum_size = Vector2(518, 70)
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+alignment = 1
+
+[node name="RoomTypeNormal" type="TextureButton" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer" unique_id=857576905]
+custom_minimum_size = Vector2(170, 70)
+layout_mode = 2
+texture_normal = ExtResource("6_gfrxn")
+texture_pressed = ExtResource("7_jfu2o")
+texture_hover = ExtResource("8_xqtus")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_rngjf")
+
+[node name="Label" type="Label" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeNormal" unique_id=2082113193]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("4_ir4l2")
+text = "NORMAL"
+label_settings = SubResource("LabelSettings_ujo3m")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoomTypeTerrain" type="TextureButton" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer" unique_id=2022430968]
+modulate = Color(1, 0.7314229, 0.6381068, 1)
+custom_minimum_size = Vector2(170, 70)
+layout_mode = 2
+texture_normal = ExtResource("6_gfrxn")
+texture_pressed = ExtResource("7_jfu2o")
+texture_hover = ExtResource("8_xqtus")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_rngjf")
+
+[node name="Label" type="Label" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeTerrain" unique_id=1590169440]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("4_ir4l2")
+text = "TERRAIN"
+label_settings = SubResource("LabelSettings_ihqv2")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoomTypeIcy" type="TextureButton" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer" unique_id=1872606491]
+modulate = Color(0.60522425, 0.7643446, 1, 1)
+custom_minimum_size = Vector2(170, 70)
+layout_mode = 2
+texture_normal = ExtResource("6_gfrxn")
+texture_pressed = ExtResource("7_jfu2o")
+texture_hover = ExtResource("8_xqtus")
+ignore_texture_size = true
+stretch_mode = 0
+script = SubResource("GDScript_rngjf")
+
+[node name="Label" type="Label" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeIcy" unique_id=1131400561]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("4_ir4l2")
+text = "ICY"
+label_settings = SubResource("LabelSettings_07qn8")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CreateRoomButton" type="Button" parent="LobbyUI/NewRoomPanel" unique_id=1567608109]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.467
+anchor_top = 0.94500005
+anchor_right = 0.53300005
+anchor_bottom = 1.0
+offset_left = -0.14001465
+offset_top = -30.600037
+offset_right = 0.13989258
+offset_bottom = -30.999878
+grow_horizontal = 2
+grow_vertical = 0
+theme = ExtResource("4_ir4l2")
+theme_override_font_sizes/font_size = 50
+text = "Update"
+
+[node name="PlayersInfoPanel" type="Panel" parent="LobbyUI" unique_id=910817630]
+anchors_preset = -1
+anchor_left = 0.34
+anchor_top = 0.205
+anchor_right = 0.95
+anchor_bottom = 0.89800006
+offset_left = -0.480011
+offset_top = 0.43998718
+offset_right = 0.47998047
+offset_bottom = 0.15991211
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(540, 400)
+size_flags_horizontal = 4
+
+[node name="VBoxContainer" type="VBoxContainer" parent="LobbyUI/PlayersInfoPanel" unique_id=65233926]
+custom_minimum_size = Vector2(1120, 80)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 15
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="LobbyUI/PlayersInfoPanel/VBoxContainer" unique_id=708034945]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme = ExtResource("4_ir4l2")
+theme_override_font_sizes/font_size = 30
+text = "number of players: 1/x"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="LobbyUI/PlayersInfoPanel/VBoxContainer" unique_id=152326679]
+layout_mode = 2
+alignment = 1
+
+[node name="PlayerLabel0" type="Label" parent="LobbyUI/PlayersInfoPanel/VBoxContainer/VBoxContainer" unique_id=1576391767]
+visible = false
+layout_mode = 2
+theme = ExtResource("4_ir4l2")
+text = "player name"
+label_settings = SubResource("LabelSettings_7oyt7")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PlayerLabel1" type="Label" parent="LobbyUI/PlayersInfoPanel/VBoxContainer/VBoxContainer" unique_id=2139260179]
+visible = false
+layout_mode = 2
+theme = ExtResource("4_ir4l2")
+text = "player name"
+label_settings = SubResource("LabelSettings_7oyt7")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PlayerLabel2" type="Label" parent="LobbyUI/PlayersInfoPanel/VBoxContainer/VBoxContainer" unique_id=88032514]
+visible = false
+layout_mode = 2
+theme = ExtResource("4_ir4l2")
+text = "player name"
+label_settings = SubResource("LabelSettings_7oyt7")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PlayerLabel3" type="Label" parent="LobbyUI/PlayersInfoPanel/VBoxContainer/VBoxContainer" unique_id=69291737]
+visible = false
+layout_mode = 2
+theme = ExtResource("4_ir4l2")
+text = "player name"
+label_settings = SubResource("LabelSettings_7oyt7")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BackButton" type="Button" parent="LobbyUI" unique_id=26143563]
+anchors_preset = -1
+anchor_left = 0.467
+anchor_top = 0.94500005
+anchor_right = 0.53300005
+anchor_bottom = 1.0
+offset_left = -100.140015
+offset_top = -30.600037
+offset_right = -99.86011
+offset_bottom = -30.999878
+grow_horizontal = 2
+grow_vertical = 0
+theme = ExtResource("4_ir4l2")
+theme_override_font_sizes/font_size = 50
+text = "Back"
+
+[node name="PlayButton" type="Button" parent="LobbyUI" unique_id=13041450]
+anchors_preset = -1
+anchor_left = 0.467
+anchor_top = 0.94500005
+anchor_right = 0.53300005
+anchor_bottom = 1.0
+offset_left = 99.859985
+offset_top = -30.600037
+offset_right = 100.13989
+offset_bottom = -30.999878
+grow_horizontal = 2
+grow_vertical = 0
+theme = ExtResource("4_ir4l2")
+theme_override_font_sizes/font_size = 50
+text = "Play"
+
+[editable path="LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox"]
