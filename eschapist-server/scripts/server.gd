@@ -42,22 +42,7 @@ func _peer_disconnected(player_id) -> void:
 	print("User " + str(player_id) + " disconnected")
 	player_verification_process.cancel(player_id)
 	authenticated_accounts.erase(player_id)
-	var removed_room := false
-	var updated_room_ids: Array = []
-	for room_id in rooms.keys():
-		var room: Dictionary = rooms[room_id]
-		if room["owner_id"] == player_id:
-			rooms.erase(room_id)
-			removed_room = true
-		elif room["members"].has(player_id):
-			room["members"].erase(player_id)
-			room["current_players"] = room["members"].size()
-			rooms[room_id] = room
-			updated_room_ids.append(room_id)
-			removed_room = true
-	for room_id in updated_room_ids:
-		_broadcast_room_details(room_id)
-	if removed_room:
+	if _remove_player_from_room(player_id):
 		_broadcast_room_list()
 
 func _on_token_expiration_timeout() -> void:
@@ -238,11 +223,43 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	_broadcast_room_details(room_id)
 	_broadcast_room_list()
 
+@rpc("any_peer") func leave_room() -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_room_leave_result(player_id, false, "Player is not authenticated")
+		return
+	if not _remove_player_from_room(player_id):
+		_send_room_leave_result(player_id, false, "Player is not in a room")
+		return
+
+	_broadcast_room_list()
+	_send_room_leave_result(player_id, true, "")
+
+func _remove_player_from_room(player_id: int) -> bool:
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return false
+
+	var room: Dictionary = rooms[room_id]
+	room["members"].erase(player_id)
+	if room["members"].is_empty():
+		rooms.erase(room_id)
+	else:
+		if room["owner_id"] == player_id:
+			room["owner_id"] = room["members"][0]
+		room["current_players"] = room["members"].size()
+		rooms[room_id] = room
+		_broadcast_room_details(room_id)
+	return true
+
 func _send_room_creation_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
 	rpc_id(player_id, "room_creation_result", success, message, room_info)
 
 func _send_room_join_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
 	rpc_id(player_id, "room_join_result", success, message, room_info)
+
+func _send_room_leave_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "room_leave_result", success, message)
 
 func _send_room_update_result(player_id: int, success: bool, message: String) -> void:
 	rpc_id(player_id, "room_update_result", success, message)
@@ -259,7 +276,9 @@ func _get_room_details(room_id: int) -> Dictionary:
 
 	var room: Dictionary = rooms[room_id]
 	var players: Array[String] = []
+	var player_ids: Array[int] = []
 	for member_id in room["members"]:
+		player_ids.append(member_id)
 		players.append(authenticated_accounts.get(member_id, "Player"))
 	return {
 		"room_id": room_id,
@@ -268,6 +287,7 @@ func _get_room_details(room_id: int) -> Dictionary:
 		"room_type": room["room_type"],
 		"current_players": players.size(),
 		"max_players": room["max_players"],
+		"player_ids": player_ids,
 		"players": players
 	}
 
@@ -396,6 +416,9 @@ func _is_valid_profile(profile: Dictionary) -> bool:
 	pass
 
 @rpc("authority") func room_join_result(_success: bool, _message: String, _room_info: Dictionary) -> void:
+	pass
+
+@rpc("authority") func room_leave_result(_success: bool, _message: String) -> void:
 	pass
 
 @rpc("authority") func room_update_result(_success: bool, _message: String) -> void:

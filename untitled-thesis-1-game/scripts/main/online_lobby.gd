@@ -6,6 +6,7 @@ class_name OnlineLobby
 @onready var room_name_input: LineEdit = $LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox/LineEdit
 @onready var update_room_button: Button = $LobbyUI/NewRoomPanel/CreateRoomButton
 @onready var status_label: Label = $LobbyUI/PlayersInfoPanel/VBoxContainer/StatusLabel
+@onready var back_button: Button = $LobbyUI/BackButton
 
 @onready var room_type_normal: TextureButton = $LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeNormal
 @onready var room_type_terrain: TextureButton = $LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeTerrain
@@ -20,6 +21,7 @@ class_name OnlineLobby
 
 var selected_room_type: GameManager.LevelType
 var room_update_pending: bool = false
+var room_leave_pending: bool = false
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color(0.191, 0.191, 0.191, 1.0))
@@ -28,8 +30,10 @@ func _ready() -> void:
 	room_type_terrain.pressed.connect(_on_room_type_terrain_pressed)
 	room_type_icy.pressed.connect(_on_room_type_icy_pressed)
 	update_room_button.pressed.connect(_on_update_room_pressed)
+	back_button.pressed.connect(_on_back_button_pressed)
 	update_room_button.visible = false
 	Server.room_details_changed.connect(_on_room_details_changed)
+	Server.room_leave_completed.connect(_on_room_leave_completed)
 	Server.room_update_completed.connect(_on_room_update_completed)
 	if not Server.current_room.is_empty():
 		_update_room_info(Server.current_room)
@@ -39,6 +43,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Server.room_details_changed.is_connected(_on_room_details_changed):
 		Server.room_details_changed.disconnect(_on_room_details_changed)
+	if Server.room_leave_completed.is_connected(_on_room_leave_completed):
+		Server.room_leave_completed.disconnect(_on_room_leave_completed)
 	if Server.room_update_completed.is_connected(_on_room_update_completed):
 		Server.room_update_completed.disconnect(_on_room_update_completed)
 
@@ -52,24 +58,28 @@ func _update_room_info(room_info: Dictionary) -> void:
 	var room_type: Variant = room_info.get("room_type")
 	var current_players: Variant = room_info.get("current_players")
 	var max_players: Variant = room_info.get("max_players")
+	var player_ids: Variant = room_info.get("player_ids")
 	var players: Variant = room_info.get("players")
 	if typeof(room_name) != TYPE_STRING \
 		or typeof(host_id) != TYPE_INT \
 		or typeof(room_type) != TYPE_INT \
 		or typeof(current_players) != TYPE_INT \
 		or typeof(max_players) != TYPE_INT \
+		or typeof(player_ids) != TYPE_ARRAY \
 		or typeof(players) != TYPE_ARRAY \
 		or room_type < GameManager.LevelType.LEVEL_NORMAL \
 		or room_type > GameManager.LevelType.LEVEL_ICY \
 		or current_players != players.size() \
 		or current_players > max_players \
+		or player_ids.size() != players.size() \
+		or not player_ids.has(host_id) \
 		or players.size() > player_labels.size():
 		push_error("Received invalid room details from the game server")
 		return
 
-	for player_name in players:
-		if typeof(player_name) != TYPE_STRING:
-			push_error("Received an invalid player name in room details")
+	for index in players.size():
+		if typeof(player_ids[index]) != TYPE_INT or typeof(players[index]) != TYPE_STRING:
+			push_error("Received invalid player details from the game server")
 			return
 
 	var room_type_name: String
@@ -94,6 +104,10 @@ func _update_room_info(room_info: Dictionary) -> void:
 		var player_label: Label = player_labels[index]
 		player_label.visible = index < players.size()
 		player_label.text = players[index] if index < players.size() else ""
+		if index < player_ids.size() and player_ids[index] == host_id:
+			player_label.modulate = Color.YELLOW
+		else:
+			player_label.modulate = Color.WHITE
 
 func _on_room_type_normal_pressed() -> void:
 	selected_room_type = GameManager.LevelType.LEVEL_NORMAL
@@ -132,3 +146,30 @@ func _on_room_update_completed(success: bool, message: String) -> void:
 	update_room_button.disabled = false
 	if not success:
 		push_error("Room update failed: " + message)
+
+func _on_back_button_pressed() -> void:
+	if room_leave_pending:
+		return
+	if not Server.is_authenticated:
+		push_error("Cannot leave a room before connecting to the game server")
+		return
+
+	room_leave_pending = true
+	back_button.disabled = true
+	var error: Error = Server.rpc_id(1, "leave_room")
+	if error != OK:
+		room_leave_pending = false
+		back_button.disabled = false
+		push_error("Could not send the room leave request (error %d)" % error)
+
+func _on_room_leave_completed(success: bool, message: String) -> void:
+	room_leave_pending = false
+	back_button.disabled = false
+	if not success:
+		push_error("Could not leave room: " + message)
+		return
+
+	Server.current_room.clear()
+	var error := get_tree().change_scene_to_file("res://scenes/main_scenes/online_rooms.tscn")
+	if error != OK:
+		push_error("Could not return to the online rooms (error %d)" % error)
