@@ -208,11 +208,44 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	_broadcast_room_details(room_id)
 	_broadcast_room_list()
 
+@rpc("any_peer") func update_room(room_name: String, room_type: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_room_update_result(player_id, false, "Player is not authenticated")
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		_send_room_update_result(player_id, false, "Player is not in a room")
+		return
+	if rooms[room_id]["owner_id"] != player_id:
+		_send_room_update_result(player_id, false, "Only the room owner can update room information")
+		return
+
+	room_name = room_name.strip_edges()
+	if room_name.is_empty() or room_name.length() > 40:
+		_send_room_update_result(player_id, false, "Room name must be between 1 and 40 characters")
+		return
+	if room_type < 0 or room_type > 2:
+		_send_room_update_result(player_id, false, "Room type is invalid")
+		return
+
+	var room: Dictionary = rooms[room_id]
+	room["room_name"] = room_name
+	room["room_type"] = room_type
+	rooms[room_id] = room
+	_send_room_update_result(player_id, true, "")
+	_broadcast_room_details(room_id)
+	_broadcast_room_list()
+
 func _send_room_creation_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
 	rpc_id(player_id, "room_creation_result", success, message, room_info)
 
 func _send_room_join_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
 	rpc_id(player_id, "room_join_result", success, message, room_info)
+
+func _send_room_update_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "room_update_result", success, message)
 
 func _find_player_room_id(player_id: int) -> int:
 	for room_id in rooms:
@@ -230,6 +263,7 @@ func _get_room_details(room_id: int) -> Dictionary:
 		players.append(authenticated_accounts.get(member_id, "Player"))
 	return {
 		"room_id": room_id,
+		"host_id": room["owner_id"],
 		"room_name": room["room_name"],
 		"room_type": room["room_type"],
 		"current_players": players.size(),
@@ -362,6 +396,9 @@ func _is_valid_profile(profile: Dictionary) -> bool:
 	pass
 
 @rpc("authority") func room_join_result(_success: bool, _message: String, _room_info: Dictionary) -> void:
+	pass
+
+@rpc("authority") func room_update_result(_success: bool, _message: String) -> void:
 	pass
 
 @rpc("authority") func room_details_updated(_room_info: Dictionary) -> void:

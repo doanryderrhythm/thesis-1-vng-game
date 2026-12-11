@@ -16,6 +16,7 @@ signal logged_out
 signal room_list_changed(rooms: Array[Dictionary])
 signal room_creation_completed(success: bool, message: String, room_info: Dictionary)
 signal room_join_completed(success: bool, message: String, room_info: Dictionary)
+signal room_update_completed(success: bool, message: String)
 signal room_details_changed(room_info: Dictionary)
 
 func _ready():
@@ -112,6 +113,9 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("any_peer") func join_room(_room_id: int) -> void:
 	pass
 
+@rpc("any_peer") func update_room(_room_name: String, _room_type: int) -> void:
+	pass
+
 @rpc("authority") func room_list_updated(rooms: Array[Dictionary]) -> void:
 	room_list_changed.emit(rooms)
 
@@ -120,6 +124,9 @@ func submit_profile(profile: Dictionary) -> void:
 
 @rpc("authority") func room_join_result(success: bool, message: String, room_info: Dictionary) -> void:
 	room_join_completed.emit(success, message, room_info)
+
+@rpc("authority") func room_update_result(success: bool, message: String) -> void:
+	room_update_completed.emit(success, message)
 
 @rpc("authority") func room_details_updated(room_info: Dictionary) -> void:
 	if room_info.get("room_id") == current_room.get("room_id"):
