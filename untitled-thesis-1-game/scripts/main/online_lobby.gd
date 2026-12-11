@@ -1,6 +1,8 @@
 extends Control
 class_name OnlineLobby
 
+@onready var username_label: Label = $LobbyUI/UsernameLabel
+
 @onready var title_label: Label = $LobbyUI/Title
 @onready var room_name_label: Label = $LobbyUI/RoomName
 @onready var room_name_input: LineEdit = $LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox/LineEdit
@@ -35,6 +37,7 @@ func _ready() -> void:
 	Server.room_details_changed.connect(_on_room_details_changed)
 	Server.room_leave_completed.connect(_on_room_leave_completed)
 	Server.room_update_completed.connect(_on_room_update_completed)
+	username_label.text = GameManager.player_name
 	if not Server.current_room.is_empty():
 		_update_room_info(Server.current_room)
 	else:
