@@ -7,6 +7,8 @@ class_name RoomItem
 
 var room_id: int
 
+signal join_requested(room_id: int)
+
 func update_room_info(_id: int, room_name: String, room_type: int, current_players: int, max_players: int) -> void:
 	room_id = _id
 	name_label.text = room_name
@@ -22,4 +24,4 @@ func update_room_info(_id: int, room_name: String, room_type: int, current_playe
 	players_label.text = "%d / %d players" % [current_players, max_players]
 
 func _on_room_item_pressed() -> void:
-	pass
+	join_requested.emit(room_id)

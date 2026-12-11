@@ -160,6 +160,7 @@ offset_left = 0.0
 offset_top = -40.0
 offset_right = 0.0
 placeholder_text = "room name"
+secret = false
 
 [node name="SecretButton" parent="LobbyUI/NewRoomPanel/VBoxContainer/RoomNameInputBox/LineEdit" index="0" unique_id=450821094]
 visible = false

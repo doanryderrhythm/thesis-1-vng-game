@@ -43,10 +43,20 @@ func _peer_disconnected(player_id) -> void:
 	player_verification_process.cancel(player_id)
 	authenticated_accounts.erase(player_id)
 	var removed_room := false
+	var updated_room_ids: Array = []
 	for room_id in rooms.keys():
-		if rooms[room_id]["owner_id"] == player_id:
+		var room: Dictionary = rooms[room_id]
+		if room["owner_id"] == player_id:
 			rooms.erase(room_id)
 			removed_room = true
+		elif room["members"].has(player_id):
+			room["members"].erase(player_id)
+			room["current_players"] = room["members"].size()
+			rooms[room_id] = room
+			updated_room_ids.append(room_id)
+			removed_room = true
+	for room_id in updated_room_ids:
+		_broadcast_room_details(room_id)
 	if removed_room:
 		_broadcast_room_list()
 
@@ -135,18 +145,21 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 @rpc("any_peer") func create_room(room_name: String, room_type: int, max_players: int) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
 	if not authenticated_accounts.has(player_id):
-		_send_room_creation_result(player_id, false, "Player is not authenticated")
+		_send_room_creation_result(player_id, false, "Player is not authenticated", {})
+		return
+	if _find_player_room_id(player_id) != -1:
+		_send_room_creation_result(player_id, false, "Player is already in a room", {})
 		return
 
 	room_name = room_name.strip_edges()
 	if room_name.is_empty() or room_name.length() > 40:
-		_send_room_creation_result(player_id, false, "Room name must be between 1 and 40 characters")
+		_send_room_creation_result(player_id, false, "Room name must be between 1 and 40 characters", {})
 		return
 	if room_type < 0 or room_type > 2:
-		_send_room_creation_result(player_id, false, "Room type is invalid")
+		_send_room_creation_result(player_id, false, "Room type is invalid", {})
 		return
 	if max_players not in [2, 3, 4]:
-		_send_room_creation_result(player_id, false, "Maximum player count is invalid")
+		_send_room_creation_result(player_id, false, "Maximum player count is invalid", {})
 		return
 
 	var room_id: int = next_room_id
@@ -157,14 +170,72 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"room_type": room_type,
 		"current_players": 1,
 		"max_players": max_players,
-		"owner_id": player_id
+		"owner_id": player_id,
+		"members": [player_id]
 	}
 
-	_send_room_creation_result(player_id, true, "")
+	_send_room_creation_result(player_id, true, "", _get_room_details(room_id))
 	_broadcast_room_list()
 
-func _send_room_creation_result(player_id: int, success: bool, message: String) -> void:
-	rpc_id(player_id, "room_creation_result", success, message)
+@rpc("any_peer") func join_room(room_id: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_room_join_result(player_id, false, "Player is not authenticated", {})
+		return
+	if not rooms.has(room_id):
+		_send_room_join_result(player_id, false, "Room no longer exists", {})
+		return
+
+	var current_room_id := _find_player_room_id(player_id)
+	if current_room_id == room_id:
+		_send_room_join_result(player_id, true, "", _get_room_details(room_id))
+		return
+	if current_room_id != -1:
+		_send_room_join_result(player_id, false, "Player is already in another room", {})
+		return
+
+	var room: Dictionary = rooms[room_id]
+	var members: Array = room["members"]
+	if members.size() >= room["max_players"]:
+		_send_room_join_result(player_id, false, "Room is full", {})
+		return
+
+	members.append(player_id)
+	room["members"] = members
+	room["current_players"] = members.size()
+	rooms[room_id] = room
+	_send_room_join_result(player_id, true, "", _get_room_details(room_id))
+	_broadcast_room_details(room_id)
+	_broadcast_room_list()
+
+func _send_room_creation_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
+	rpc_id(player_id, "room_creation_result", success, message, room_info)
+
+func _send_room_join_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
+	rpc_id(player_id, "room_join_result", success, message, room_info)
+
+func _find_player_room_id(player_id: int) -> int:
+	for room_id in rooms:
+		if rooms[room_id]["members"].has(player_id):
+			return room_id
+	return -1
+
+func _get_room_details(room_id: int) -> Dictionary:
+	if not rooms.has(room_id):
+		return {}
+
+	var room: Dictionary = rooms[room_id]
+	var players: Array[String] = []
+	for member_id in room["members"]:
+		players.append(authenticated_accounts.get(member_id, "Player"))
+	return {
+		"room_id": room_id,
+		"room_name": room["room_name"],
+		"room_type": room["room_type"],
+		"current_players": players.size(),
+		"max_players": room["max_players"],
+		"players": players
+	}
 
 func _get_room_list() -> Array[Dictionary]:
 	var room_list: Array[Dictionary] = []
@@ -173,8 +244,15 @@ func _get_room_list() -> Array[Dictionary]:
 	for room_id in room_ids:
 		var room: Dictionary = rooms[room_id].duplicate(true)
 		room.erase("owner_id")
+		room.erase("members")
+		room["current_players"] = rooms[room_id]["members"].size()
 		room_list.append(room)
 	return room_list
+
+func _broadcast_room_details(room_id: int) -> void:
+	var room_info := _get_room_details(room_id)
+	for player_id in rooms[room_id]["members"]:
+		rpc_id(player_id, "room_details_updated", room_info)
 
 func _broadcast_room_list() -> void:
 	var room_list := _get_room_list()
@@ -280,5 +358,11 @@ func _is_valid_profile(profile: Dictionary) -> bool:
 @rpc("authority") func room_list_updated(_rooms: Array[Dictionary]) -> void:
 	pass
 
-@rpc("authority") func room_creation_result(_success: bool, _message: String) -> void:
+@rpc("authority") func room_creation_result(_success: bool, _message: String, _room_info: Dictionary) -> void:
+	pass
+
+@rpc("authority") func room_join_result(_success: bool, _message: String, _room_info: Dictionary) -> void:
+	pass
+
+@rpc("authority") func room_details_updated(_room_info: Dictionary) -> void:
 	pass
