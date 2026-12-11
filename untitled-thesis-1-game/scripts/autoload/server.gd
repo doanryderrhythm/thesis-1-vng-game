@@ -12,6 +12,8 @@ var show_login_after_logout: bool = false
 
 signal profile_received(request_id: int, success: bool, profile: Dictionary)
 signal logged_out
+signal room_list_changed(rooms: Array[Dictionary])
+signal room_creation_completed(success: bool, message: String)
 
 func _ready():
 	pass
@@ -96,6 +98,18 @@ func fetch_profile() -> int:
 func submit_profile(profile: Dictionary) -> void:
 	if is_authenticated:
 		rpc_id(1, "save_profile", profile)
+
+@rpc("any_peer") func request_room_list() -> void:
+	pass
+
+@rpc("any_peer") func create_room(_room_name: String, _room_type: int, _max_players: int) -> void:
+	pass
+
+@rpc("authority") func room_list_updated(rooms: Array[Dictionary]) -> void:
+	room_list_changed.emit(rooms)
+
+@rpc("authority") func room_creation_result(success: bool, message: String) -> void:
+	room_creation_completed.emit(success, message)
 
 @rpc("any_peer") func request_profile(_request_id: int) -> void:
 	pass

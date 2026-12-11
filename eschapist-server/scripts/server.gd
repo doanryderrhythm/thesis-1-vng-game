@@ -10,6 +10,8 @@ const PROFILE_DATABASE_PATH: String = "user://account_profiles.json"
 var expected_tokens: Dictionary = {}
 var authenticated_accounts: Dictionary = {}
 var account_profiles: Dictionary = {}
+var rooms: Dictionary = {}
+var next_room_id: int = 1
 var profile_database_ready: bool = false
 @onready var player_verification_process = $PlayerVerification
 
@@ -40,6 +42,13 @@ func _peer_disconnected(player_id) -> void:
 	print("User " + str(player_id) + " disconnected")
 	player_verification_process.cancel(player_id)
 	authenticated_accounts.erase(player_id)
+	var removed_room := false
+	for room_id in rooms.keys():
+		if rooms[room_id]["owner_id"] == player_id:
+			rooms.erase(room_id)
+			removed_room = true
+	if removed_room:
+		_broadcast_room_list()
 
 func _on_token_expiration_timeout() -> void:
 	var current_time = Time.get_unix_time_from_system()
@@ -116,6 +125,61 @@ func _send_profile_response(player_id: int, request_id: int, success: bool, prof
 
 func _send_profile_save_result(player_id: int, success: bool, message: String) -> void:
 	rpc_id(player_id, "profile_save_result", success, message)
+
+@rpc("any_peer") func request_room_list() -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		return
+	rpc_id(player_id, "room_list_updated", _get_room_list())
+
+@rpc("any_peer") func create_room(room_name: String, room_type: int, max_players: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_room_creation_result(player_id, false, "Player is not authenticated")
+		return
+
+	room_name = room_name.strip_edges()
+	if room_name.is_empty() or room_name.length() > 40:
+		_send_room_creation_result(player_id, false, "Room name must be between 1 and 40 characters")
+		return
+	if room_type < 0 or room_type > 2:
+		_send_room_creation_result(player_id, false, "Room type is invalid")
+		return
+	if max_players not in [2, 3, 4]:
+		_send_room_creation_result(player_id, false, "Maximum player count is invalid")
+		return
+
+	var room_id: int = next_room_id
+	next_room_id += 1
+	rooms[room_id] = {
+		"room_id": room_id,
+		"room_name": room_name,
+		"room_type": room_type,
+		"current_players": 1,
+		"max_players": max_players,
+		"owner_id": player_id
+	}
+
+	_send_room_creation_result(player_id, true, "")
+	_broadcast_room_list()
+
+func _send_room_creation_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "room_creation_result", success, message)
+
+func _get_room_list() -> Array[Dictionary]:
+	var room_list: Array[Dictionary] = []
+	var room_ids: Array = rooms.keys()
+	room_ids.sort()
+	for room_id in room_ids:
+		var room: Dictionary = rooms[room_id].duplicate(true)
+		room.erase("owner_id")
+		room_list.append(room)
+	return room_list
+
+func _broadcast_room_list() -> void:
+	var room_list := _get_room_list()
+	for player_id in authenticated_accounts.keys():
+		rpc_id(player_id, "room_list_updated", room_list)
 
 func _load_profile_database() -> void:
 	if not FileAccess.file_exists(PROFILE_DATABASE_PATH):
@@ -211,4 +275,10 @@ func _is_valid_profile(profile: Dictionary) -> bool:
 	pass
 
 @rpc("authority") func profile_save_result(_success, _message) -> void:
+	pass
+
+@rpc("authority") func room_list_updated(_rooms: Array[Dictionary]) -> void:
+	pass
+
+@rpc("authority") func room_creation_result(_success: bool, _message: String) -> void:
 	pass
