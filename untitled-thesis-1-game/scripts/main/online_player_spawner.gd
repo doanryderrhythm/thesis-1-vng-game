@@ -17,11 +17,14 @@ var transform_sync_elapsed: float = 0.0
 func _ready() -> void:
 	is_online_game = Server.is_authenticated and not Server.current_room.is_empty()
 	Server.remote_player_transform_received.connect(_on_remote_player_transform_received)
+	Server.remote_player_bullet_received.connect(_on_remote_player_bullet_received)
 	call_deferred("_spawn_players")
 
 func _exit_tree() -> void:
 	if Server.remote_player_transform_received.is_connected(_on_remote_player_transform_received):
 		Server.remote_player_transform_received.disconnect(_on_remote_player_transform_received)
+	if Server.remote_player_bullet_received.is_connected(_on_remote_player_bullet_received):
+		Server.remote_player_bullet_received.disconnect(_on_remote_player_bullet_received)
 
 func _process(delta: float) -> void:
 	_update_remote_avatars(delta)
@@ -113,6 +116,34 @@ func _on_remote_player_transform_received(
 	if remote_avatars.has(player_id):
 		remote_positions[player_id] = position
 		remote_rotations[player_id] = rotation
+
+func _on_remote_player_bullet_received(
+	_position: Vector2, _speed: float, _angle: float, _damage: float, _texture_path: String, _angular_velocity: float) -> void:
+	if not is_online_game:
+		return
+
+	var bullet_texture: Texture2D = load(_texture_path) as Texture2D
+	if bullet_texture == null:
+		push_error("Received invalid player bullet texture: " + _texture_path)
+		return
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.bullets_node)
+	if parent == null:
+		push_error("Bullets node not found!")
+		return
+
+	var bullet: PlayerBullet = ObjectPoolManager.get_bullet_from_player_pool()
+	if bullet == null or not is_instance_valid(bullet):
+		push_error("Could not allocate a remote player bullet")
+		return
+	bullet.global_position = _position
+	bullet.texture = bullet_texture
+	bullet.speed = _speed
+	bullet.angle = _angle
+	bullet.damage = _damage
+	bullet.reenable_bullet()
+	bullet.angular_velocity = _angular_velocity
+	bullet.reparent(parent)
 
 func _update_remote_avatars(delta: float) -> void:
 	var weight: float = 1.0 - exp(-remote_interpolation_speed * delta)

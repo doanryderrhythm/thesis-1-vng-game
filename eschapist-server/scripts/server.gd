@@ -12,11 +12,13 @@ var authenticated_accounts: Dictionary = {}
 var account_profiles: Dictionary = {}
 var rooms: Dictionary = {}
 var last_player_transform_update_usec: Dictionary = {}
+var last_enemy_transform_update_usec: Dictionary = {}
 var next_room_id: int = 1
 var profile_database_ready: bool = false
 @onready var player_verification_process = $PlayerVerification
 
 const PLAYER_TRANSFORM_UPDATE_INTERVAL_USEC: int = 30000
+const ENEMY_TRANSFORM_UPDATE_INTERVAL_USEC: int = 50000
 
 func _ready():
 	_load_profile_database()
@@ -164,7 +166,9 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"game_started": false,
 		"game_in_progress": false,
 		"current_room_x": 0,
-		"current_room_y": 0
+		"current_room_y": 0,
+		"spawned_enemy_ids": {},
+		"killed_enemy_ids": {}
 	}
 
 	_send_room_creation_result(player_id, true, "", _get_room_details(room_id))
@@ -283,6 +287,8 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["game_in_progress"] = false
 	room["current_room_x"] = 0
 	room["current_room_y"] = 0
+	room["spawned_enemy_ids"] = {}
+	room["killed_enemy_ids"] = {}
 	rooms[room_id] = room
 	for member_id in room["members"]:
 		rpc_id(member_id, "start_game_started", room["room_type"], room_seed, players)
@@ -356,6 +362,34 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		if member_id != player_id:
 			rpc_id(member_id, "player_transform_updated", player_id, position, rotation)
 
+@rpc("any_peer") func request_player_bullet(
+	position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or not position.is_finite() \
+		or not is_finite(speed) \
+		or speed <= 0.0 \
+		or not is_finite(angle) \
+		or not is_finite(damage) \
+		or damage < 0.0 \
+		or not is_finite(angular_velocity) \
+		or not texture_path.begins_with("res://sprites/bullets/"):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_started", false):
+		return
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(
+				member_id, "player_bullet_spawned", player_id, \
+				position, speed, angle, damage, texture_path, angular_velocity
+			)
+
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
 	id_x: int, id_y: int, snowball_index: int, position: Vector2) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
@@ -379,6 +413,91 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		if member_id != player_id:
 			rpc_id(member_id, "snow_position_updated",
 				id_x, id_y, snowball_index, position)
+
+@rpc("any_peer") func request_enemy_spawn(
+	id_x: int, id_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or enemy_id < 0 \
+		or not scene_path.begins_with("res://scenes/enemies/") \
+		or not position.is_finite():
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var spawned_enemy_ids: Dictionary = room.get("spawned_enemy_ids", {})
+	if spawned_enemy_ids.has(enemy_id):
+		return
+	spawned_enemy_ids[enemy_id] = true
+	room["spawned_enemy_ids"] = spawned_enemy_ids
+	rooms[room_id] = room
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(member_id, "enemy_spawned", id_x, id_y, enemy_id, scene_path, position, is_moving)
+
+@rpc("any_peer") func request_enemy_killed(id_x: int, id_y: int, enemy_id: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) or enemy_id < 0:
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var spawned_enemy_ids: Dictionary = room.get("spawned_enemy_ids", {})
+	var killed_enemy_ids: Dictionary = room.get("killed_enemy_ids", {})
+	if not spawned_enemy_ids.has(enemy_id) or killed_enemy_ids.has(enemy_id):
+		return
+	killed_enemy_ids[enemy_id] = true
+	room["killed_enemy_ids"] = killed_enemy_ids
+	rooms[room_id] = room
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(member_id, "enemy_killed", id_x, id_y, enemy_id)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_enemy_transform(
+	id_x: int, id_y: int, enemy_id: int, position: Vector2, rotation: float) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or enemy_id < 0 \
+		or not position.is_finite() \
+		or not is_finite(rotation):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var update_key: String = "%d:%d" % [player_id, enemy_id]
+	var current_time_usec: int = Time.get_ticks_usec()
+	var previous_update_usec: int = last_enemy_transform_update_usec.get(update_key, 0)
+	if current_time_usec - previous_update_usec < ENEMY_TRANSFORM_UPDATE_INTERVAL_USEC:
+		return
+	last_enemy_transform_update_usec[update_key] = current_time_usec
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(member_id, "enemy_transform_updated", id_x, id_y, enemy_id, position, rotation)
 
 func _remove_player_from_room(player_id: int) -> bool:
 	var room_id := _find_player_room_id(player_id)
@@ -420,9 +539,24 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 	_player_id: int, _position: Vector2, _rotation: float) -> void:
 	pass
 
+@rpc("authority") func player_bullet_spawned(
+	_player_id: int, _position: Vector2, _speed: float, _angle: float, _damage: float, _angular_velocity: float) -> void:
+	pass
+
 @rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
 	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2
 ) -> void:
+	pass
+
+@rpc("authority") func enemy_spawned(
+	_room_x: int, _room_y: int, _enemy_id: int, _scene_path: String, _position: Vector2, _is_moving: bool) -> void:
+	pass
+
+@rpc("authority", "call_remote", "unreliable_ordered") func enemy_transform_updated(
+	_room_x: int, _room_y: int, _enemy_id: int, _position: Vector2, _rotation: float) -> void:
+	pass
+
+@rpc("authority") func enemy_killed(_room_x: int, _room_y: int, _enemy_id: int) -> void:
 	pass
 
 @rpc("authority") func start_game_result(_success: bool, _message: String) -> void:
@@ -473,6 +607,8 @@ func _get_room_list() -> Array[Dictionary]:
 		room.erase("game_in_progress")
 		room.erase("current_room_x")
 		room.erase("current_room_y")
+		room.erase("spawned_enemy_ids")
+		room.erase("killed_enemy_ids")
 		room["current_players"] = rooms[room_id]["members"].size()
 		room_list.append(room)
 	return room_list

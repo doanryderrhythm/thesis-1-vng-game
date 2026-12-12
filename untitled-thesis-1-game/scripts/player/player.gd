@@ -195,6 +195,19 @@ func shoot_bullet() -> void:
 		
 		var parent = get_tree().current_scene.find_child(ValueStorer.bullets_node)
 		bullet.reparent(parent)
+		if GameManager.is_online_session():
+			var error: Error = Server.rpc_id(
+				1,
+				"request_player_bullet",
+				bullet.global_position,
+				bullet.speed,
+				bullet.angle,
+				bullet.damage,
+				bullet.texture.resource_path,
+				bullet.angular_velocity
+			)
+			if error != OK:
+				push_error("Could not send player bullet (error %d)" % error)
 
 func increase_dash(_amount: float) -> void:
 	_total_dash += _amount;

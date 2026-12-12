@@ -58,6 +58,9 @@ var rooms: Array[Room] = []
 var used_rooms: Array[Dictionary] = []
 var active_room_generation_seed: int = -1
 var room_completion_pending: bool = false
+var next_online_enemy_id: int = 0
+var online_enemies: Dictionary = {}
+var defeated_online_enemy_ids: Dictionary = {}
 
 # STATS
 var is_going: bool = false
@@ -80,13 +83,18 @@ signal coin_change
 signal stats_change
 
 func _ready() -> void:
-	pass
+	Server.enemy_spawn_received.connect(_on_online_enemy_spawn_received)
+	Server.enemy_transform_received.connect(_on_online_enemy_transform_received)
+	Server.enemy_killed_received.connect(_on_online_enemy_killed_received)
 
 func reset() -> void:
 	is_gameplay = true
 	is_locked = false
 	in_level_coins = 0
 	room_completion_pending = false
+	next_online_enemy_id = 0
+	online_enemies.clear()
+	defeated_online_enemy_ids.clear()
 	active_room_generation_seed = Server.starting_room_seed
 	Server.starting_room_seed = -1
 	
@@ -133,6 +141,11 @@ func reset() -> void:
 
 func is_online_session() -> bool:
 	return Server.is_authenticated and not Server.current_room.is_empty()
+
+func is_online_enemy_authority() -> bool:
+	if not is_online_session():
+		return true
+	return Server.current_room.get("host_id", -1) == multiplayer.get_unique_id()
 
 func _process(delta: float) -> void:
 	if is_going:
@@ -191,6 +204,9 @@ func start_stage() -> void:
 	pass
 
 func spawn_enemies(first_point: Vector2, last_point: Vector2) -> void:
+	if is_online_session() and not is_online_enemy_authority():
+		return
+
 	var parent = get_tree().current_scene.find_child(ValueStorer.enemy_particles_node)
 	if parent == null:
 		push_error("Enemy particles node not found!")
@@ -219,8 +235,135 @@ func spawn_enemies(first_point: Vector2, last_point: Vector2) -> void:
 		particles.first_point = first_point
 		particles.last_point = last_point
 		particles.position = confirmed_pos
+		particles.is_moving = randf() > 0.5
+		particles.movement_assigned = true
+		if is_online_session():
+			particles.online_enemy_id = next_online_enemy_id
+			next_online_enemy_id += 1
+			var error: Error = Server.rpc_id(
+				1,
+				"request_enemy_spawn",
+				current_id_x,
+				current_id_y,
+				particles.online_enemy_id,
+				rand_enemy.resource_path,
+				confirmed_pos,
+				particles.is_moving
+			)
+			if error != OK:
+				push_error("Could not send enemy spawn (error %d)" % error)
 		
 		parent.call_deferred("add_child", particles)
+
+func spawn_online_enemy(
+	id_x: int,
+	id_y: int,
+	enemy_id: int,
+	scene_path: String,
+	spawn_position: Vector2,
+	is_moving: bool
+) -> void:
+	if not is_online_session() \
+		or is_online_enemy_authority() \
+		or current_id_x != id_x \
+		or current_id_y != id_y \
+		or defeated_online_enemy_ids.has(enemy_id) \
+		or online_enemies.has(enemy_id):
+		return
+
+	if not scene_path.begins_with("res://scenes/enemies/"):
+		push_error("Received invalid online enemy scene path: " + scene_path)
+		return
+	var enemy_scene: PackedScene = load(scene_path) as PackedScene
+	if enemy_scene == null:
+		push_error("Received invalid online enemy scene: " + scene_path)
+		return
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.enemy_particles_node)
+	if parent == null:
+		push_error("Enemy particles node not found!")
+		return
+
+	var particles: EnemySpawnEffects = enemy_particles.instantiate()
+	particles.enemy_scene = enemy_scene
+	particles.position = spawn_position
+	particles.is_moving = is_moving
+	particles.movement_assigned = true
+	particles.online_enemy_id = enemy_id
+	parent.add_child(particles)
+
+func register_online_enemy(enemy_id: int, enemy: BaseEnemy) -> void:
+	if enemy_id >= 0:
+		online_enemies[enemy_id] = enemy
+
+func unregister_online_enemy(enemy_id: int, enemy: BaseEnemy) -> void:
+	if online_enemies.get(enemy_id) == enemy:
+		online_enemies.erase(enemy_id)
+
+func mark_online_enemy_killed(enemy_id: int) -> void:
+	defeated_online_enemy_ids[enemy_id] = true
+	_remove_online_enemy_spawn_effects(enemy_id)
+
+func remove_online_enemy(enemy_id: int) -> void:
+	if defeated_online_enemy_ids.has(enemy_id):
+		return
+	defeated_online_enemy_ids[enemy_id] = true
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.enemy_particles_node)
+	var has_pending_spawn: bool = false
+	if parent != null:
+		for spawn_effect in parent.get_children():
+			if spawn_effect is EnemySpawnEffects and spawn_effect.online_enemy_id == enemy_id:
+				has_pending_spawn = true
+				spawn_effect.queue_free()
+
+	var enemy: BaseEnemy = online_enemies.get(enemy_id)
+	if is_instance_valid(enemy):
+		online_enemies.erase(enemy_id)
+		if not enemy.is_dead:
+			enemy.is_dead = true
+			enemy.call_deferred("emit_dead_signal")
+		enemy.queue_free()
+	elif has_pending_spawn:
+		current_enemies_num += 1
+		deduct_enemies()
+
+func _remove_online_enemy_spawn_effects(enemy_id: int) -> void:
+	var parent = get_tree().current_scene.find_child(ValueStorer.enemy_particles_node)
+	if parent == null:
+		return
+	for spawn_effect in parent.get_children():
+		if spawn_effect is EnemySpawnEffects and spawn_effect.online_enemy_id == enemy_id:
+			spawn_effect.queue_free()
+
+func apply_online_enemy_transform(enemy_id: int, enemy_position: Vector2, enemy_rotation: float) -> void:
+	var enemy: BaseEnemy = online_enemies.get(enemy_id)
+	if is_instance_valid(enemy):
+		enemy.receive_network_transform(enemy_position, enemy_rotation)
+
+func _on_online_enemy_spawn_received(
+	id_x: int,
+	id_y: int,
+	enemy_id: int,
+	scene_path: String,
+	spawn_position: Vector2,
+	is_moving: bool
+) -> void:
+	spawn_online_enemy(id_x, id_y, enemy_id, scene_path, spawn_position, is_moving)
+
+func _on_online_enemy_transform_received(
+	id_x: int,
+	id_y: int,
+	enemy_id: int,
+	enemy_position: Vector2,
+	enemy_rotation: float
+) -> void:
+	if current_id_x == id_x and current_id_y == id_y:
+		apply_online_enemy_transform(enemy_id, enemy_position, enemy_rotation)
+
+func _on_online_enemy_killed_received(id_x: int, id_y: int, enemy_id: int) -> void:
+	if current_id_x == id_x and current_id_y == id_y:
+		remove_online_enemy(enemy_id)
 
 func create_room(id_x: int, id_y: int) -> void:
 	var parent = get_tree().current_scene.find_child(ValueStorer.rooms_node)

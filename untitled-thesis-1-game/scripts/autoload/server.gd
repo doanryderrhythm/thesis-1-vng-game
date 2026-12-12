@@ -23,7 +23,11 @@ signal room_update_completed(success: bool, message: String)
 signal room_details_changed(room_info: Dictionary)
 signal game_start_completed(success: bool, message: String)
 signal remote_player_transform_received(player_id: int, position: Vector2, rotation: float)
+signal remote_player_bullet_received(position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float)
 signal snow_position_received(room_x: int, room_y: int, snowball_index: int, position: Vector2)
+signal enemy_spawn_received(room_x: int, room_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool)
+signal enemy_transform_received(room_x: int, room_y: int, enemy_id: int, position: Vector2, rotation: float)
+signal enemy_killed_received(room_x: int, room_y: int, enemy_id: int)
 
 func _ready():
 	pass
@@ -136,13 +140,27 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("any_peer") func request_complete_game_room(_id_x: int, _id_y: int) -> void:
 	pass
 
+@rpc("any_peer") func request_enemy_spawn(
+	_room_x: int, _room_y: int, _enemy_id: int, _scene_path: String, _position: Vector2, _is_moving: bool) -> void:
+	pass
+
+@rpc("any_peer") func request_enemy_killed(_room_x: int, _room_y: int, _enemy_id: int) -> void:
+	pass
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_enemy_transform(
+	_room_x: int, _room_y: int, _enemy_id: int, _position: Vector2, _rotation: float) -> void:
+	pass
+
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_player_transform(
 	_position: Vector2, _rotation: float) -> void:
 	pass
 
+@rpc("any_peer") func request_player_bullet(
+	_position: Vector2, _speed: float, _angle: float, _damage: float, _texture_path: String, _angular_velocity: float) -> void:
+	pass
+
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
-	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2
-) -> void:
+	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2) -> void:
 	pass
 
 @rpc("authority") func room_list_updated(rooms: Array[Dictionary]) -> void:
@@ -206,9 +224,27 @@ func submit_profile(profile: Dictionary) -> void:
 	player_id: int, position: Vector2, rotation: float) -> void:
 	remote_player_transform_received.emit(player_id, position, rotation)
 
+@rpc("authority") func player_bullet_spawned(
+	player_id: int, position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float) -> void:
+	if player_id != multiplayer.get_unique_id():
+		remote_player_bullet_received.emit(
+			position, speed, angle, damage, texture_path, angular_velocity
+		)
+
 @rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
 	room_x: int, room_y: int, snowball_index: int, position: Vector2) -> void:
 	snow_position_received.emit(room_x, room_y, snowball_index, position)
+
+@rpc("authority") func enemy_spawned(
+	room_x: int, room_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool) -> void:
+	enemy_spawn_received.emit(room_x, room_y, enemy_id, scene_path, position, is_moving)
+
+@rpc("authority", "call_remote", "unreliable_ordered") func enemy_transform_updated(
+	room_x: int, room_y: int, enemy_id: int, position: Vector2, rotation: float ) -> void:
+	enemy_transform_received.emit(room_x, room_y, enemy_id, position, rotation)
+
+@rpc("authority") func enemy_killed(room_x: int, room_y: int, enemy_id: int) -> void:
+	enemy_killed_received.emit(room_x, room_y, enemy_id)
 
 @rpc("any_peer") func request_profile(_request_id: int) -> void:
 	pass
