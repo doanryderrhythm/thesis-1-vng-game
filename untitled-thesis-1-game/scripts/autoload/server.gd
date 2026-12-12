@@ -137,6 +137,9 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("any_peer") func request_enter_game_room(_id_x: int, _id_y: int) -> void:
 	pass
 
+@rpc("any_peer") func request_exit_game_room(_id_x: int, _id_y: int) -> void:
+	pass
+
 @rpc("any_peer") func request_complete_game_room(_id_x: int, _id_y: int) -> void:
 	pass
 
@@ -216,6 +219,10 @@ func submit_profile(profile: Dictionary) -> void:
 
 @rpc("authority") func game_room_entered(id_x: int, id_y: int) -> void:
 	GameManager.enter_room(id_x, id_y)
+
+@rpc("authority") func game_room_entries_updated(
+	entries: Array[Dictionary], total_count: int) -> void:
+	GameManager.update_online_room_entries(entries, total_count)
 
 @rpc("authority") func game_room_completed(id_x: int, id_y: int) -> void:
 	GameManager.complete_online_room(id_x, id_y)

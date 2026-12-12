@@ -167,6 +167,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"game_in_progress": false,
 		"current_room_x": 0,
 		"current_room_y": 0,
+		"player_room_entries": {},
 		"spawned_enemy_ids": {},
 		"killed_enemy_ids": {}
 	}
@@ -287,6 +288,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["game_in_progress"] = false
 	room["current_room_x"] = 0
 	room["current_room_y"] = 0
+	room["player_room_entries"] = {}
 	room["spawned_enemy_ids"] = {}
 	room["killed_enemy_ids"] = {}
 	rooms[room_id] = room
@@ -312,12 +314,36 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	if abs(id_x - current_x) + abs(id_y - current_y) != 1:
 		return
 
-	room["game_in_progress"] = true
-	room["current_room_x"] = id_x
-	room["current_room_y"] = id_y
+	var player_room_entries: Dictionary = room.get("player_room_entries", {})
+	player_room_entries[player_id] = {"id_x": id_x, "id_y": id_y}
+	room["player_room_entries"] = player_room_entries
 	rooms[room_id] = room
-	for member_id in room["members"]:
-		rpc_id(member_id, "game_room_entered", id_x, id_y)
+	_broadcast_game_room_entries(room)
+	if _get_room_entry_count(room, id_x, id_y) == room["members"].size():
+		_start_game_room(room_id, room, id_x, id_y)
+
+@rpc("any_peer") func request_exit_game_room(id_x: int, id_y: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if room.get("game_in_progress", false):
+		return
+
+	var player_room_entries: Dictionary = room.get("player_room_entries", {})
+	var player_entry: Dictionary = player_room_entries.get(player_id, {})
+	if player_entry.get("id_x") != id_x or player_entry.get("id_y") != id_y:
+		return
+
+	player_room_entries.erase(player_id)
+	room["player_room_entries"] = player_room_entries
+	rooms[room_id] = room
+	_broadcast_game_room_entries(room)
 
 @rpc("any_peer") func request_complete_game_room(id_x: int, id_y: int) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
@@ -335,6 +361,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		return
 
 	room["game_in_progress"] = false
+	room["player_room_entries"] = {}
 	rooms[room_id] = room
 	for member_id in room["members"]:
 		rpc_id(member_id, "game_room_completed", id_x, id_y)
@@ -512,9 +539,69 @@ func _remove_player_from_room(player_id: int) -> bool:
 		if room["owner_id"] == player_id:
 			room["owner_id"] = room["members"][0]
 		room["current_players"] = room["members"].size()
+		var player_room_entries: Dictionary = room.get("player_room_entries", {})
+		player_room_entries.erase(player_id)
+		room["player_room_entries"] = player_room_entries
 		rooms[room_id] = room
 		_broadcast_room_details(room_id)
+		if room.get("game_started", false) and not room.get("game_in_progress", false):
+			_broadcast_game_room_entries(room)
+			var ready_room: Dictionary = _get_ready_game_room(room)
+			if not ready_room.is_empty():
+				_start_game_room(
+					room_id, room, ready_room["id_x"], ready_room["id_y"]
+				)
 	return true
+
+func _broadcast_game_room_entries(room: Dictionary) -> void:
+	var player_room_entries: Dictionary = room.get("player_room_entries", {})
+	var entries: Array[Dictionary] = []
+	for entry in player_room_entries.values():
+		entries.append(entry.duplicate())
+
+	var total_count: int = room["members"].size()
+	for member_id in room["members"]:
+		rpc_id(
+			member_id,
+			"game_room_entries_updated",
+			entries,
+			total_count
+		)
+
+func _get_room_entry_count(room: Dictionary, id_x: int, id_y: int) -> int:
+	var entered_count: int = 0
+	var player_room_entries: Dictionary = room.get("player_room_entries", {})
+	for entry in player_room_entries.values():
+		if entry.get("id_x") == id_x and entry.get("id_y") == id_y:
+			entered_count += 1
+	return entered_count
+
+func _get_ready_game_room(room: Dictionary) -> Dictionary:
+	var members: Array = room["members"]
+	if members.is_empty():
+		return {}
+
+	var player_room_entries: Dictionary = room.get("player_room_entries", {})
+	var ready_entry: Dictionary = {}
+	for member_id in members:
+		var entry: Dictionary = player_room_entries.get(member_id, {})
+		if entry.is_empty():
+			return {}
+		if ready_entry.is_empty():
+			ready_entry = entry
+		elif entry.get("id_x") != ready_entry.get("id_x") \
+			or entry.get("id_y") != ready_entry.get("id_y"):
+			return {}
+	return ready_entry
+
+func _start_game_room(room_id: int, room: Dictionary, id_x: int, id_y: int) -> void:
+	room["game_in_progress"] = true
+	room["current_room_x"] = id_x
+	room["current_room_y"] = id_y
+	room["player_room_entries"] = {}
+	rooms[room_id] = room
+	for member_id in room["members"]:
+		rpc_id(member_id, "game_room_entered", id_x, id_y)
 
 func _send_room_creation_result(player_id: int, success: bool, message: String, room_info: Dictionary) -> void:
 	rpc_id(player_id, "room_creation_result", success, message, room_info)
@@ -565,6 +652,10 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 @rpc("authority") func game_room_entered(_id_x: int, _id_y: int) -> void:
 	pass
 
+@rpc("authority") func game_room_entries_updated(
+	_entries: Array[Dictionary], _total_count: int) -> void:
+	pass
+
 @rpc("authority") func game_room_completed(_id_x: int, _id_y: int) -> void:
 	pass
 
@@ -607,6 +698,7 @@ func _get_room_list() -> Array[Dictionary]:
 		room.erase("game_in_progress")
 		room.erase("current_room_x")
 		room.erase("current_room_y")
+		room.erase("player_room_entries")
 		room.erase("spawned_enemy_ids")
 		room.erase("killed_enemy_ids")
 		room["current_players"] = rooms[room_id]["members"].size()

@@ -470,6 +470,9 @@ func enter_room(id_x: int, id_y: int) -> void:
 	if is_going:
 		return
 
+	if is_online_session():
+		set_online_room_entry_labels_visible(false)
+
 	var room: Room = find_room(id_x, id_y)
 	if room == null:
 		push_error("Cannot enter missing room at (%d, %d)" % [id_x, id_y])
@@ -483,6 +486,29 @@ func enter_room(id_x: int, id_y: int) -> void:
 	confirm_stage(room)
 	room.call_deferred("start_stage", true)
 	spawn_enemies(room.first_point.global_position, room.last_point.global_position)
+
+func update_online_room_entries(entries: Array[Dictionary], total_count: int) -> void:
+	for room in rooms:
+		if room.id_x == 0 and room.id_y == 0:
+			continue
+		var room_entered_count: int = 0
+		for entry in entries:
+			if entry.get("id_x") == room.id_x and entry.get("id_y") == room.id_y:
+				room_entered_count += 1
+		room.update_online_player_entry_count(room_entered_count, total_count, true)
+
+func set_online_room_entry_labels_visible(is_visible: bool) -> void:
+	for room in rooms:
+		room.update_online_player_entry_count(
+			0,
+			Server.starting_players.size(),
+			is_visible
+		)
+
+func reset_online_room_entry_labels() -> void:
+	if not is_online_session():
+		return
+	set_online_room_entry_labels_visible(true)
 
 func complete_online_room(id_x: int, id_y: int) -> void:
 	if current_id_x != id_x or current_id_y != id_y:
@@ -522,6 +548,7 @@ func _complete_current_room() -> void:
 			is_locked = true
 			state_lose_change.emit()
 	create_available_rooms(current_id_x, current_id_y)
+	reset_online_room_entry_labels()
 	MusicManager.toggle_filter_effect(true)
 
 func confirm_stage(room: Room) -> void:

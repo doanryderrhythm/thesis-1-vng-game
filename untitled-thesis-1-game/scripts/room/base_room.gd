@@ -33,9 +33,12 @@ var snow_count: int
 @onready var corridors: Node2D = $Corridors
 
 @onready var start_area_collision: CollisionShape2D = $StartArea2D/CollisionShape2D
+@onready var start_area: Area2D = $StartArea2D
 @onready var nav_region: NavigationRegion2D = $NavigationRegion2D
 
 @onready var room_particles: Node2D = $RoomParticles
+@onready var text_check_player: Node2D = $TextCheckPlayer2D
+@onready var text_check_player_label: Label = $TextCheckPlayer2D/TextCheckPlayerLabel
 
 @onready var lazer_scene: PackedScene = preload("res://scenes/lazers/lazer_test.tscn")
 @onready var lazer_timer: Timer = $LazerTimer
@@ -66,7 +69,11 @@ var snow_count: int
 @onready var door_close_audio: AudioStreamPlayer = $DoorCloseAudio
 
 func _ready() -> void:
+	if not start_area.area_exited.is_connected(_on_start_area_2d_area_exited):
+		start_area.area_exited.connect(_on_start_area_2d_area_exited)
 	start_stage(false, true)
+	if GameManager.is_online_session() and not GameManager.is_going:
+		update_online_player_entry_count(0, Server.starting_players.size(), true)
 	pass
 
 func init_detail(_id_x: int, _id_y: int, _is_executed: bool = false) -> void:
@@ -74,6 +81,14 @@ func init_detail(_id_x: int, _id_y: int, _is_executed: bool = false) -> void:
 	id_y = _id_y
 	position = ValueStorer.room_distance * Vector2(float(id_x), float(id_y))
 	is_executed = _is_executed
+
+func update_online_player_entry_count(
+	entered_count: int, total_count: int, is_visible: bool) -> void:
+	if id_x == 0 and id_y == 0:
+		return
+
+	text_check_player_label.text = "%d/%d" % [entered_count, total_count]
+	text_check_player.visible = is_visible
 
 func start_stage(is_toggled: bool, is_game_start: bool = false) -> void:
 	doors.visible = is_toggled
@@ -147,6 +162,14 @@ func _on_start_area_2d_area_entered(_area: Area2D) -> void:
 
 	GameManager.enter_room(id_x, id_y)
 	pass # Replace with function body.
+
+func _on_start_area_2d_area_exited(_area: Area2D) -> void:
+	if not GameManager.is_online_session() or is_executed or (id_x == 0 and id_y == 0):
+		return
+
+	var error: Error = Server.rpc_id(1, "request_exit_game_room", id_x, id_y)
+	if error != OK:
+		push_error("Could not send the room exit request (error %d)" % error)
 
 func is_valid_position(pos: Vector2, radius: float) -> bool:
 	var space_state = get_world_2d().direct_space_state
