@@ -10,6 +10,8 @@ var next_profile_request_id: int = 0
 var logout_in_progress: bool = false
 var show_login_after_logout: bool = false
 var current_room: Dictionary = {}
+var starting_players: Array[Dictionary] = []
+var starting_room_seed: int = -1
 
 signal profile_received(request_id: int, success: bool, profile: Dictionary)
 signal logged_out
@@ -19,6 +21,9 @@ signal room_join_completed(success: bool, message: String, room_info: Dictionary
 signal room_leave_completed(success: bool, message: String)
 signal room_update_completed(success: bool, message: String)
 signal room_details_changed(room_info: Dictionary)
+signal game_start_completed(success: bool, message: String)
+signal remote_player_transform_received(player_id: int, position: Vector2, rotation: float)
+signal snow_position_received(room_x: int, room_y: int, snowball_index: int, position: Vector2)
 
 func _ready():
 	pass
@@ -65,6 +70,8 @@ func logout() -> void:
 	token = null
 	is_authenticated = false
 	current_room.clear()
+	starting_players.clear()
+	starting_room_seed = -1
 	next_profile_request_id = 0
 	GameManager.is_login = false
 	GameManager.player_name = ""
@@ -120,6 +127,24 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("any_peer") func leave_room() -> void:
 	pass
 
+@rpc("any_peer") func request_start_game() -> void:
+	pass
+
+@rpc("any_peer") func request_enter_game_room(_id_x: int, _id_y: int) -> void:
+	pass
+
+@rpc("any_peer") func request_complete_game_room(_id_x: int, _id_y: int) -> void:
+	pass
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_player_transform(
+	_position: Vector2, _rotation: float) -> void:
+	pass
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
+	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2
+) -> void:
+	pass
+
 @rpc("authority") func room_list_updated(rooms: Array[Dictionary]) -> void:
 	room_list_changed.emit(rooms)
 
@@ -139,6 +164,51 @@ func submit_profile(profile: Dictionary) -> void:
 	if room_info.get("room_id") == current_room.get("room_id"):
 		current_room = room_info
 		room_details_changed.emit(room_info)
+
+@rpc("authority") func start_game_started(level_type: int, room_seed: int, players: Array[Dictionary]) -> void:
+	var player_ids: Dictionary = {}
+	var has_local_player := false
+	for player_info in players:
+		var player_id: Variant = player_info.get("player_id")
+		var player_name: Variant = player_info.get("player_name")
+		var player_code: Variant = player_info.get("player_code")
+		if typeof(player_id) != TYPE_INT \
+			or typeof(player_name) != TYPE_STRING \
+			or typeof(player_code) != TYPE_STRING \
+			or player_ids.has(player_id):
+			push_error("Received invalid player details from the game server")
+			return
+
+		player_ids[player_id] = true
+		has_local_player = has_local_player or player_id == multiplayer.get_unique_id()
+
+	if players.is_empty() or not has_local_player:
+		push_error("The game server returned an incomplete player list")
+		return
+
+	starting_players = players.duplicate(true)
+	starting_room_seed = room_seed
+	GameManager.level_type = level_type
+	var error: Error = get_tree().change_scene_to_file("res://scenes/main_scenes/play_scene.tscn")
+	if error != OK:
+		push_error("Could not open the play scene (error %d)" % error)
+
+@rpc("authority") func start_game_result(success: bool, message: String) -> void:
+	game_start_completed.emit(success, message)
+
+@rpc("authority") func game_room_entered(id_x: int, id_y: int) -> void:
+	GameManager.enter_room(id_x, id_y)
+
+@rpc("authority") func game_room_completed(id_x: int, id_y: int) -> void:
+	GameManager.complete_online_room(id_x, id_y)
+
+@rpc("authority", "call_remote", "unreliable_ordered") func player_transform_updated(
+	player_id: int, position: Vector2, rotation: float) -> void:
+	remote_player_transform_received.emit(player_id, position, rotation)
+
+@rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
+	room_x: int, room_y: int, snowball_index: int, position: Vector2) -> void:
+	snow_position_received.emit(room_x, room_y, snowball_index, position)
 
 @rpc("any_peer") func request_profile(_request_id: int) -> void:
 	pass

@@ -9,6 +9,7 @@ class_name OnlineLobby
 @onready var update_room_button: Button = $LobbyUI/NewRoomPanel/CreateRoomButton
 @onready var status_label: Label = $LobbyUI/PlayersInfoPanel/VBoxContainer/StatusLabel
 @onready var back_button: Button = $LobbyUI/BackButton
+@onready var play_button: Button = $LobbyUI/PlayButton
 
 @onready var room_type_normal: TextureButton = $LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeNormal
 @onready var room_type_terrain: TextureButton = $LobbyUI/NewRoomPanel/VBoxContainer/RoomTypeSelection/HBoxContainer/RoomTypeTerrain
@@ -24,6 +25,7 @@ class_name OnlineLobby
 var selected_room_type: GameManager.LevelType
 var room_update_pending: bool = false
 var room_leave_pending: bool = false
+var game_start_pending: bool = false
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color(0.191, 0.191, 0.191, 1.0))
@@ -33,10 +35,12 @@ func _ready() -> void:
 	room_type_icy.pressed.connect(_on_room_type_icy_pressed)
 	update_room_button.pressed.connect(_on_update_room_pressed)
 	back_button.pressed.connect(_on_back_button_pressed)
+	play_button.pressed.connect(start_game)
 	update_room_button.visible = false
 	Server.room_details_changed.connect(_on_room_details_changed)
 	Server.room_leave_completed.connect(_on_room_leave_completed)
 	Server.room_update_completed.connect(_on_room_update_completed)
+	Server.game_start_completed.connect(_on_game_start_completed)
 	username_label.text = GameManager.player_name
 	if not Server.current_room.is_empty():
 		_update_room_info(Server.current_room)
@@ -50,6 +54,8 @@ func _exit_tree() -> void:
 		Server.room_leave_completed.disconnect(_on_room_leave_completed)
 	if Server.room_update_completed.is_connected(_on_room_update_completed):
 		Server.room_update_completed.disconnect(_on_room_update_completed)
+	if Server.game_start_completed.is_connected(_on_game_start_completed):
+		Server.game_start_completed.disconnect(_on_game_start_completed)
 
 func _on_room_details_changed(room_info: Dictionary) -> void:
 	_update_room_info(room_info)
@@ -97,6 +103,7 @@ func _update_room_info(room_info: Dictionary) -> void:
 	title_label.text = "Lobby - " + room_type_name
 	room_name_label.text = room_name
 	update_room_button.visible = host_id == multiplayer.get_unique_id()
+	play_button.visible = host_id == multiplayer.get_unique_id()
 	room_name_input.text = room_name
 	selected_room_type = room_type
 	room_type_normal.button_pressed = room_type == GameManager.LevelType.LEVEL_NORMAL
@@ -111,6 +118,34 @@ func _update_room_info(room_info: Dictionary) -> void:
 			player_label.modulate = Color.YELLOW
 		else:
 			player_label.modulate = Color.WHITE
+
+func start_game() -> void:
+	if game_start_pending:
+		return
+	if ProfileManager.player_code == "":
+		push_error("Cannot start a game without a selected player")
+		return
+
+	if not Server.is_authenticated:
+		push_error("Cannot start a game before connecting to the game server")
+		return
+
+	game_start_pending = true
+	play_button.disabled = true
+	GameManager.level_type = selected_room_type
+	var error: Error = Server.rpc_id(1, "request_start_game")
+	if error != OK:
+		game_start_pending = false
+		play_button.disabled = false
+		push_error("Could not send the game start request (error %d)" % error)
+
+func _on_game_start_completed(success: bool, message: String) -> void:
+	if success:
+		return
+
+	game_start_pending = false
+	play_button.disabled = false
+	push_error("Could not start the game: " + message)
 
 func _on_room_type_normal_pressed() -> void:
 	selected_room_type = GameManager.LevelType.LEVEL_NORMAL

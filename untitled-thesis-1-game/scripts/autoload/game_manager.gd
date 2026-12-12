@@ -56,6 +56,8 @@ var room_scenes: Array[PackedScene] = []
 var base_room: PackedScene
 var rooms: Array[Room] = []
 var used_rooms: Array[Dictionary] = []
+var active_room_generation_seed: int = -1
+var room_completion_pending: bool = false
 
 # STATS
 var is_going: bool = false
@@ -84,6 +86,9 @@ func reset() -> void:
 	is_gameplay = true
 	is_locked = false
 	in_level_coins = 0
+	room_completion_pending = false
+	active_room_generation_seed = Server.starting_room_seed
+	Server.starting_room_seed = -1
 	
 	current_id_x = 0
 	current_id_y = 0
@@ -125,6 +130,9 @@ func reset() -> void:
 	health_change.emit()
 	dash_change.emit()
 	score_change.emit()
+
+func is_online_session() -> bool:
+	return Server.is_authenticated and not Server.current_room.is_empty()
 
 func _process(delta: float) -> void:
 	if is_going:
@@ -224,7 +232,14 @@ func create_room(id_x: int, id_y: int) -> void:
 	if id_x == 0 and id_y == 0:
 		new_room = base_room.instantiate()
 	else:
-		var random_room: PackedScene = room_scenes[randi_range(0, room_scenes.size() - 1)]
+		var room_index: int
+		if active_room_generation_seed >= 0:
+			var room_rng := RandomNumberGenerator.new()
+			room_rng.seed = active_room_generation_seed + id_x * 73856093 + id_y * 19349663
+			room_index = room_rng.randi_range(0, room_scenes.size() - 1)
+		else:
+			room_index = randi_range(0, room_scenes.size() - 1)
+		var random_room: PackedScene = room_scenes[room_index]
 		new_room = random_room.instantiate()
 	
 	var is_used: bool = false
@@ -275,6 +290,9 @@ func create_available_rooms(id_x: int, id_y: int) -> void:
 		call_deferred("create_room", id_x, id_y - 1)
 
 func deduct_enemies() -> void:
+	if not is_going or room_completion_pending:
+		return
+
 	current_enemies_num -= 1
 	total_destroyed_enemies += 1
 	if current_enemies_num <= 0:
@@ -289,34 +307,79 @@ func deduct_enemies() -> void:
 				current_room.last_point.global_position
 				)
 			return
-		
-		var _room: Room = find_room(current_id_x, current_id_y)
-		if _room == null:
+
+		if is_online_session():
+			room_completion_pending = true
+			var error: Error = Server.rpc_id(
+				1,
+				"request_complete_game_room",
+				current_id_x,
+				current_id_y
+			)
+			if error != OK:
+				room_completion_pending = false
+				push_error("Could not send the room completion request (error %d)" % error)
 			return
-		_room.is_executed = true
-		_room.call_deferred("start_stage", false)
-		is_going = false
-		end_level.emit()
-		if current_level < stage_stats.size() - 1:
-			current_level += 1
-		current_actual_level += 1
-		EventBus.room_no_dash_added.emit(1)
-		EventBus.room_no_shoot_added.emit(1)
-		
-		if player.health >= 0 and player.health <= 10:
-			EventBus.clutch.emit()
-		phase_change.emit(false)
-		delete_bullets.emit()
-		if is_all_surroundings_locked(current_id_x, current_id_y):
-			if is_instance_valid(GameManager.player):
-				EventBus.lock_yourself.emit()
-				GameManager.player.call_deferred("set_process_mode", Node.PROCESS_MODE_DISABLED)
-				GameManager.player.call_deferred("set_physics_process", false)
-				is_locked = true
-				state_lose_change.emit()
-		create_available_rooms(current_id_x, current_id_y)
-		
-		MusicManager.toggle_filter_effect(true)
+
+		_complete_current_room()
+
+func enter_room(id_x: int, id_y: int) -> void:
+	if is_going:
+		return
+
+	var room: Room = find_room(id_x, id_y)
+	if room == null:
+		push_error("Cannot enter missing room at (%d, %d)" % [id_x, id_y])
+		return
+
+	delete_room(id_x, id_y)
+	current_id_x = id_x
+	current_id_y = id_y
+	room_completion_pending = false
+	start_stage()
+	confirm_stage(room)
+	room.call_deferred("start_stage", true)
+	spawn_enemies(room.first_point.global_position, room.last_point.global_position)
+
+func complete_online_room(id_x: int, id_y: int) -> void:
+	if current_id_x != id_x or current_id_y != id_y:
+		push_error("Received a room completion for a room that is not active")
+		return
+	_complete_current_room()
+
+func _complete_current_room() -> void:
+	var room: Room = find_room(current_id_x, current_id_y)
+	if room == null:
+		push_error("Cannot complete missing room at (%d, %d)" % [current_id_x, current_id_y])
+		return
+
+	room_completion_pending = false
+	room.is_executed = true
+	room.call_deferred("start_stage", false)
+	is_going = false
+	if is_online_session():
+		destroy_everything()
+		current_enemies_num = 0
+	end_level.emit()
+	if current_level < stage_stats.size() - 1:
+		current_level += 1
+	current_actual_level += 1
+	EventBus.room_no_dash_added.emit(1)
+	EventBus.room_no_shoot_added.emit(1)
+
+	if is_instance_valid(player) and player.health >= 0 and player.health <= 10:
+		EventBus.clutch.emit()
+	phase_change.emit(false)
+	delete_bullets.emit()
+	if is_all_surroundings_locked(current_id_x, current_id_y):
+		if is_instance_valid(player):
+			EventBus.lock_yourself.emit()
+			player.call_deferred("set_process_mode", Node.PROCESS_MODE_DISABLED)
+			player.call_deferred("set_physics_process", false)
+			is_locked = true
+			state_lose_change.emit()
+	create_available_rooms(current_id_x, current_id_y)
+	MusicManager.toggle_filter_effect(true)
 
 func confirm_stage(room: Room) -> void:
 	if is_lazer:
@@ -389,10 +452,13 @@ func destroy_everything() -> void:
 	var play_scene = get_tree().current_scene
 	
 	var enemies_node = play_scene.find_child(ValueStorer.enemies_node)
+	var enemy_particles_node = play_scene.find_child(ValueStorer.enemy_particles_node)
 	var rewards_node = play_scene.find_child(ValueStorer.rewards_node)
 	var bullet_node = play_scene.find_child(ValueStorer.bullets_node)
 	
 	for obj in enemies_node.get_children():
+		if is_instance_valid(obj): obj.queue_free()
+	for obj in enemy_particles_node.get_children():
 		if is_instance_valid(obj): obj.queue_free()
 	for obj in rewards_node.get_children():
 		if is_instance_valid(obj): obj.queue_free()

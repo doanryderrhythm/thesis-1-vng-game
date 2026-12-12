@@ -138,14 +138,14 @@ func start_stage(is_toggled: bool, is_game_start: bool = false) -> void:
 func _on_start_area_2d_area_entered(_area: Area2D) -> void:
 	if is_executed or (id_x == 0 and id_y == 0):
 		return
-		
-	GameManager.delete_room(id_x, id_y)
-	GameManager.current_id_x = id_x
-	GameManager.current_id_y = id_y
-	GameManager.start_stage()
-	GameManager.confirm_stage(self)
-	call_deferred("start_stage", true)
-	GameManager.spawn_enemies(first_point.global_position, last_point.global_position)
+
+	if GameManager.is_online_session():
+		var error: Error = Server.rpc_id(1, "request_enter_game_room", id_x, id_y)
+		if error != OK:
+			push_error("Could not send the room entry request (error %d)" % error)
+		return
+
+	GameManager.enter_room(id_x, id_y)
 	pass # Replace with function body.
 
 func is_valid_position(pos: Vector2, radius: float) -> bool:
@@ -282,6 +282,9 @@ func respawn_snow() -> void:
 		
 		var new_snow = snow_scene.instantiate()
 		var parent = find_child(ValueStorer.snows_node)
-		parent.add_child(new_snow)
+		new_snow.room_x = id_x
+		new_snow.room_y = id_y
+		new_snow.snowball_index = i
 		new_snow.position = confirmed_position
+		parent.add_child(new_snow)
 	pass

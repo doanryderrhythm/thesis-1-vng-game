@@ -11,9 +11,12 @@ var expected_tokens: Dictionary = {}
 var authenticated_accounts: Dictionary = {}
 var account_profiles: Dictionary = {}
 var rooms: Dictionary = {}
+var last_player_transform_update_usec: Dictionary = {}
 var next_room_id: int = 1
 var profile_database_ready: bool = false
 @onready var player_verification_process = $PlayerVerification
+
+const PLAYER_TRANSFORM_UPDATE_INTERVAL_USEC: int = 30000
 
 func _ready():
 	_load_profile_database()
@@ -42,6 +45,7 @@ func _peer_disconnected(player_id) -> void:
 	print("User " + str(player_id) + " disconnected")
 	player_verification_process.cancel(player_id)
 	authenticated_accounts.erase(player_id)
+	last_player_transform_update_usec.erase(player_id)
 	if _remove_player_from_room(player_id):
 		_broadcast_room_list()
 
@@ -156,7 +160,11 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"current_players": 1,
 		"max_players": max_players,
 		"owner_id": player_id,
-		"members": [player_id]
+		"members": [player_id],
+		"game_started": false,
+		"game_in_progress": false,
+		"current_room_x": 0,
+		"current_room_y": 0
 	}
 
 	_send_room_creation_result(player_id, true, "", _get_room_details(room_id))
@@ -235,6 +243,143 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	_broadcast_room_list()
 	_send_room_leave_result(player_id, true, "")
 
+@rpc("any_peer") func request_start_game() -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_game_start_result(player_id, false, "Player is not authenticated")
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		_send_game_start_result(player_id, false, "Player is not in a room")
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if room["owner_id"] != player_id:
+		_send_game_start_result(player_id, false, "Only the room owner can start the game")
+		return
+
+	var players: Array[Dictionary] = []
+	for member_id in room["members"]:
+		if not authenticated_accounts.has(member_id):
+			_send_game_start_result(player_id, false, "A room player is no longer authenticated")
+			return
+
+		var account_name: String = authenticated_accounts[member_id]
+		var profile: Dictionary = account_profiles.get(account_name, {})
+		var player_code: Variant = profile.get("equipped_player", "")
+		if typeof(player_code) != TYPE_STRING:
+			_send_game_start_result(player_id, false, "A room player has an invalid character selection")
+			return
+
+		players.append({
+			"player_id": member_id,
+			"player_name": account_name,
+			"player_code": player_code
+		})
+
+	var room_seed: int = randi()
+	room["game_started"] = true
+	room["game_in_progress"] = false
+	room["current_room_x"] = 0
+	room["current_room_y"] = 0
+	rooms[room_id] = room
+	for member_id in room["members"]:
+		rpc_id(member_id, "start_game_started", room["room_type"], room_seed, players)
+	_send_game_start_result(player_id, true, "")
+
+@rpc("any_peer") func request_enter_game_room(id_x: int, id_y: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_started", false) or room.get("game_in_progress", false):
+		return
+
+	var current_x: int = room.get("current_room_x", 0)
+	var current_y: int = room.get("current_room_y", 0)
+	if abs(id_x - current_x) + abs(id_y - current_y) != 1:
+		return
+
+	room["game_in_progress"] = true
+	room["current_room_x"] = id_x
+	room["current_room_y"] = id_y
+	rooms[room_id] = room
+	for member_id in room["members"]:
+		rpc_id(member_id, "game_room_entered", id_x, id_y)
+
+@rpc("any_peer") func request_complete_game_room(id_x: int, id_y: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_in_progress", false) \
+		or room["current_room_x"] != id_x \
+		or room["current_room_y"] != id_y:
+		return
+
+	room["game_in_progress"] = false
+	rooms[room_id] = room
+	for member_id in room["members"]:
+		rpc_id(member_id, "game_room_completed", id_x, id_y)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_player_transform(
+	position: Vector2, rotation: float) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		return
+	if not position.is_finite() or not is_finite(rotation):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+
+	var current_time_usec: int = Time.get_ticks_usec()
+	var previous_update_usec: int = last_player_transform_update_usec.get(player_id, 0)
+	if current_time_usec - previous_update_usec < PLAYER_TRANSFORM_UPDATE_INTERVAL_USEC:
+		return
+	last_player_transform_update_usec[player_id] = current_time_usec
+
+	var room: Dictionary = rooms[room_id]
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(member_id, "player_transform_updated", player_id, position, rotation)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
+	id_x: int, id_y: int, snowball_index: int, position: Vector2) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or snowball_index < 0 \
+		or not position.is_finite():
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(member_id, "snow_position_updated",
+				id_x, id_y, snowball_index, position)
+
 func _remove_player_from_room(player_id: int) -> bool:
 	var room_id := _find_player_room_id(player_id)
 	if room_id == -1:
@@ -263,6 +408,31 @@ func _send_room_leave_result(player_id: int, success: bool, message: String) -> 
 
 func _send_room_update_result(player_id: int, success: bool, message: String) -> void:
 	rpc_id(player_id, "room_update_result", success, message)
+
+func _send_game_start_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "start_game_result", success, message)
+
+@rpc("authority") func start_game_started(
+	_level_type: int, _room_seed: int, _players: Array[Dictionary]) -> void:
+	pass
+
+@rpc("authority", "call_remote", "unreliable_ordered") func player_transform_updated(
+	_player_id: int, _position: Vector2, _rotation: float) -> void:
+	pass
+
+@rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
+	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2
+) -> void:
+	pass
+
+@rpc("authority") func start_game_result(_success: bool, _message: String) -> void:
+	pass
+
+@rpc("authority") func game_room_entered(_id_x: int, _id_y: int) -> void:
+	pass
+
+@rpc("authority") func game_room_completed(_id_x: int, _id_y: int) -> void:
+	pass
 
 func _find_player_room_id(player_id: int) -> int:
 	for room_id in rooms:
@@ -299,6 +469,10 @@ func _get_room_list() -> Array[Dictionary]:
 		var room: Dictionary = rooms[room_id].duplicate(true)
 		room.erase("owner_id")
 		room.erase("members")
+		room.erase("game_started")
+		room.erase("game_in_progress")
+		room.erase("current_room_x")
+		room.erase("current_room_y")
 		room["current_players"] = rooms[room_id]["members"].size()
 		room_list.append(room)
 	return room_list
