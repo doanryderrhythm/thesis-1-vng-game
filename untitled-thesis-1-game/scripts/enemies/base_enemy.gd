@@ -22,7 +22,7 @@ var shoot_markers: Array[Marker2D]
 
 var is_moving: bool = false
 @onready var navigation_agent: NavigationAgent2D = $NavigationAgent2D
-var goal: Node
+var goal: Node2D
 
 @onready var anim: AnimationPlayer = $AnimationPlayer
 @onready var shoot_audio: AudioStreamPlayer2D = $ShootAudio
@@ -44,6 +44,14 @@ func _ready() -> void:
 	
 	dead.connect(GameManager.deduct_enemies)
 	goal = GameManager.player
+	if GameManager.is_online_session() and GameManager.is_online_enemy_authority():
+		var player_spawner: OnlinePlayerSpawner = get_tree().current_scene.find_child(
+			"OnlinePlayers"
+		) as OnlinePlayerSpawner
+		if is_instance_valid(player_spawner):
+			var chase_targets: Array[Node2D] = player_spawner.get_chase_targets()
+			if not chase_targets.is_empty():
+				goal = chase_targets.pick_random()
 	
 	if !is_instance_valid(goal):
 		if is_instance_valid(self):
@@ -95,9 +103,9 @@ func take_damage(_damage: float) -> void:
 		call_deferred("emit_dead_signal")
 
 func _process(_delta: float) -> void:
-	if GameManager.player \
+	if is_instance_valid(goal) \
 		and (not GameManager.is_online_session() or GameManager.is_online_enemy_authority()):
-		look_at(GameManager.player.position)
+		look_at(goal.global_position)
 	
 	health_bar_sprite.rotation = -rotation
 

@@ -1,4 +1,5 @@
 extends Node2D
+class_name OnlinePlayerSpawner
 
 const spawn_radius: float = 180.0
 const transform_sync_interval: float = 0.05
@@ -167,3 +168,12 @@ func _get_player_stats(player_code: String, peer_id: int) -> PlayerStats:
 	if not player_code.is_empty():
 		push_warning("Unknown online player character '%s'; using a placeholder" % player_code)
 	return player_listener.players[posmod(peer_id, player_listener.players.size())]
+
+func get_chase_targets() -> Array[Node2D]:
+	var targets: Array[Node2D] = []
+	if is_instance_valid(GameManager.player):
+		targets.append(GameManager.player)
+	for avatar in remote_avatars.values():
+		if is_instance_valid(avatar):
+			targets.append(avatar)
+	return targets
