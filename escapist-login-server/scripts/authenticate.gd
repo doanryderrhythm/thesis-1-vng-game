@@ -54,25 +54,33 @@ func _peer_disconnected(gateway_id) -> void:
 	var gateway_id = multiplayer.get_remote_sender_id()
 	var result
 	var message
-	if PlayerData.player_ids.has(username):
+	if not PlayerData.account_database_ready:
+		result = false
+		message = 4
+	elif PlayerData.player_ids.has(username):
 		result = false
 		message = 2
 	else:
-		result = true
-		message = 3
 		var salt = generate_salt()
 		var hashed_password = generate_hashed_password(password, salt)
 		PlayerData.player_ids[username] = {
 			"password": hashed_password,
 			"salt": salt
 		}
+		var save_error: Error = PlayerData.save_account_database()
+		if save_error == OK:
+			result = true
+			message = 3
+		else:
+			PlayerData.player_ids.erase(username)
+			result = false
+			message = 4
 	
 	rpc_id(gateway_id, "create_account_results", result, player_id, message)
 
 func generate_salt():
 	randomize()
 	var salt = str(randi()).sha256_text()
-	print("Salt: " + salt)
 	return salt
 
 func generate_hashed_password(password, salt):
