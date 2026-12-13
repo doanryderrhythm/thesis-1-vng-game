@@ -33,7 +33,6 @@ func _process(delta: float) -> void:
 
 func _spawn_players() -> void:
 	var players: Array[Dictionary] = Server.starting_players.duplicate(true)
-	Server.starting_players.clear()
 	if players.size() <= 1:
 		return
 	if GameManager.player == null or not is_instance_valid(GameManager.player):

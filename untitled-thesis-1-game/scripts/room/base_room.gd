@@ -88,7 +88,7 @@ func update_online_player_entry_count(
 		return
 
 	text_check_player_label.text = "%d/%d" % [entered_count, total_count]
-	text_check_player.visible = is_visible
+	text_check_player.visible = is_visible and not is_executed
 
 func start_stage(is_toggled: bool, is_game_start: bool = false) -> void:
 	doors.visible = is_toggled
