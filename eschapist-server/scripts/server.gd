@@ -297,6 +297,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["current_room_y"] = 0
 	room["player_room_entries"] = {}
 	room["spawned_enemy_ids"] = {}
+	room["enemy_healths"] = {}
 	room["killed_enemy_ids"] = {}
 	room["spawned_weapon_ids"] = {}
 	room["finished_weapon_ids"] = {}
@@ -649,12 +650,14 @@ func _is_finite_number(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
 
 @rpc("any_peer") func request_enemy_spawn(
-	id_x: int, id_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool) -> void:
+	id_x: int, id_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool, health: float) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
 	if not authenticated_accounts.has(player_id) \
 		or enemy_id < 0 \
 		or not scene_path.begins_with("res://scenes/enemies/") \
-		or not position.is_finite():
+		or not position.is_finite() \
+		or not _is_finite_number(health) \
+		or health <= 0.0:
 		return
 
 	var room_id := _find_player_room_id(player_id)
@@ -671,12 +674,15 @@ func _is_finite_number(value: Variant) -> bool:
 	if spawned_enemy_ids.has(enemy_id):
 		return
 	spawned_enemy_ids[enemy_id] = true
+	var enemy_healths: Dictionary = room.get("enemy_healths", {})
+	enemy_healths[enemy_id] = health
 	room["spawned_enemy_ids"] = spawned_enemy_ids
+	room["enemy_healths"] = enemy_healths
 	rooms[room_id] = room
 
 	for member_id in room["members"]:
 		if member_id != player_id:
-			rpc_id(member_id, "enemy_spawned", id_x, id_y, enemy_id, scene_path, position, is_moving)
+			rpc_id(member_id, "enemy_spawned", id_x, id_y, enemy_id, scene_path, position, is_moving, health)
 
 @rpc("any_peer") func request_enemy_killed(id_x: int, id_y: int, enemy_id: int) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
@@ -703,6 +709,60 @@ func _is_finite_number(value: Variant) -> bool:
 	for member_id in room["members"]:
 		if member_id != player_id:
 			rpc_id(member_id, "enemy_killed", id_x, id_y, enemy_id)
+
+@rpc("any_peer") func request_enemy_damaged(
+	id_x: int, id_y: int, enemy_id: int, damage: float) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or enemy_id < 0 \
+		or not _is_finite_number(damage) \
+		or damage <= 0.0:
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var spawned_enemy_ids: Dictionary = room.get("spawned_enemy_ids", {})
+	var killed_enemy_ids: Dictionary = room.get("killed_enemy_ids", {})
+	if not spawned_enemy_ids.has(enemy_id) or killed_enemy_ids.has(enemy_id):
+		return
+	rpc_id(room["owner_id"], "enemy_damage_requested",
+		id_x, id_y, enemy_id, damage)
+
+@rpc("any_peer") func request_enemy_health_update(
+	id_x: int, id_y: int, enemy_id: int, health: float) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or enemy_id < 0 \
+		or not _is_finite_number(health) \
+		or health < 0.0:
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var enemy_healths: Dictionary = room.get("enemy_healths", {})
+	if not enemy_healths.has(enemy_id):
+		return
+	enemy_healths[enemy_id] = health
+	room["enemy_healths"] = enemy_healths
+	rooms[room_id] = room
+
+	for member_id in room["members"]:
+		rpc_id(member_id, "enemy_health_updated", id_x, id_y, enemy_id, health)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_enemy_transform(
 	id_x: int, id_y: int, enemy_id: int, position: Vector2, rotation: float) -> void:
@@ -860,7 +920,7 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 	pass
 
 @rpc("authority") func enemy_spawned(
-	_room_x: int, _room_y: int, _enemy_id: int, _scene_path: String, _position: Vector2, _is_moving: bool) -> void:
+	_room_x: int, _room_y: int, _enemy_id: int, _scene_path: String, _position: Vector2, _is_moving: bool, _health: float) -> void:
 	pass
 
 @rpc("authority", "call_remote", "unreliable_ordered") func enemy_transform_updated(
@@ -868,6 +928,14 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 	pass
 
 @rpc("authority") func enemy_killed(_room_x: int, _room_y: int, _enemy_id: int) -> void:
+	pass
+
+@rpc("authority") func enemy_damage_requested(
+	_room_x: int, _room_y: int, _enemy_id: int, _damage: float) -> void:
+	pass
+
+@rpc("authority") func enemy_health_updated(
+	_room_x: int, _room_y: int, _enemy_id: int, _health: float) -> void:
 	pass
 
 @rpc("authority") func start_game_result(_success: bool, _message: String) -> void:

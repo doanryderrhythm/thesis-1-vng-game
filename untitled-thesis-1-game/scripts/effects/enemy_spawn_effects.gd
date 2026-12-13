@@ -9,6 +9,7 @@ var last_point: Vector2
 var is_moving: bool = false
 var movement_assigned: bool = false
 var online_enemy_id: int = -1
+var network_health: float = -1.0
 
 @onready var glow: Sprite2D = $Glow
 
@@ -22,6 +23,8 @@ func _ready() -> void:
 		is_moving = randf() > 0.5
 	
 	inst_enemy = enemy_scene.instantiate()
+	if network_health >= 0.0:
+		inst_enemy.network_health = network_health
 	if is_moving:
 		color = inst_enemy.enemy_stats.enemy_color_moving
 	else:

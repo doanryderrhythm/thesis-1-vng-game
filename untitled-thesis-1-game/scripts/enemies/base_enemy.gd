@@ -9,6 +9,7 @@ var online_enemy_id: int = -1
 var remote_target_position: Vector2
 var remote_target_rotation: float = 0.0
 var transform_sync_elapsed: float = 0.0
+var network_health: float = -1.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -38,7 +39,7 @@ var goal: Node2D
 
 func _ready() -> void:
 	anim.play("default")
-	health = enemy_stats.health
+	health = network_health if network_health >= 0.0 else enemy_stats.health
 	damage = enemy_stats.damage
 	health_bar_sub_viewport.set_up_health(enemy_stats.health, health)
 	GameManager.online_host_changed.connect(_on_online_host_changed)
@@ -93,9 +94,15 @@ func check_move() -> void:
 func take_damage(_damage: float) -> void:
 	if is_dead:
 		return
-	
-	health -= _damage
+	if GameManager.is_online_session():
+		if not GameManager.is_online_enemy_authority():
+			_request_online_enemy_damage(_damage)
+			return
+
+	health = maxf(health - _damage, 0.0)
 	health_bar_sub_viewport.change_health(health)
+	if GameManager.is_online_session():
+		_publish_online_enemy_health()
 	GameManager.add_score(1)
 	anim.play("hurt")
 	hurt_audio.play()
@@ -228,6 +235,9 @@ func hurt(area: Area2D) -> void:
 		if temp is BaseCharacter:
 			break
 	if temp is Player:
+		if GameManager.is_online_session() and not GameManager.is_online_enemy_authority():
+			_request_online_enemy_damage(enemy_stats.health + 1.0)
+			return
 		is_dead = true
 		_notify_online_enemy_killed()
 		GameManager.add_score(100)
@@ -282,6 +292,38 @@ func emit_dead_signal() -> void:
 func receive_network_transform(enemy_position: Vector2, enemy_rotation: float) -> void:
 	remote_target_position = enemy_position
 	remote_target_rotation = enemy_rotation
+
+func receive_network_health(enemy_health: float) -> void:
+	health = enemy_health
+	health_bar_sub_viewport.change_health(health)
+
+func _request_online_enemy_damage(_damage: float) -> void:
+	if online_enemy_id < 0:
+		return
+	var error: Error = Server.rpc_id(
+		1,
+		"request_enemy_damaged",
+		GameManager.current_id_x,
+		GameManager.current_id_y,
+		online_enemy_id,
+		_damage
+	)
+	if error != OK:
+		push_error("Could not send enemy damage (error %d)" % error)
+
+func _publish_online_enemy_health() -> void:
+	if online_enemy_id < 0:
+		return
+	var error: Error = Server.rpc_id(
+		1,
+		"request_enemy_health_update",
+		GameManager.current_id_x,
+		GameManager.current_id_y,
+		online_enemy_id,
+		health
+	)
+	if error != OK:
+		push_error("Could not send enemy health (error %d)" % error)
 
 func _notify_online_enemy_killed() -> void:
 	if not GameManager.is_online_session() or online_enemy_id < 0:

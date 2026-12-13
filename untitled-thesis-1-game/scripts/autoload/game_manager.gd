@@ -87,6 +87,8 @@ func _ready() -> void:
 	Server.enemy_spawn_received.connect(_on_online_enemy_spawn_received)
 	Server.enemy_transform_received.connect(_on_online_enemy_transform_received)
 	Server.enemy_killed_received.connect(_on_online_enemy_killed_received)
+	Server.enemy_health_received.connect(_on_online_enemy_health_received)
+	Server.enemy_damage_request_received.connect(_on_online_enemy_damage_requested)
 	online_host_changed.connect(_on_online_host_changed)
 
 func reset() -> void:
@@ -255,6 +257,9 @@ func spawn_enemies(first_point: Vector2, last_point: Vector2) -> void:
 		if is_online_session():
 			particles.online_enemy_id = next_online_enemy_id
 			next_online_enemy_id += 1
+			var template: BaseEnemy = rand_enemy.instantiate() as BaseEnemy
+			var enemy_health: float = template.enemy_stats.health if template != null else 100.0
+			template.free()
 			var error: Error = Server.rpc_id(
 				1,
 				"request_enemy_spawn",
@@ -263,7 +268,8 @@ func spawn_enemies(first_point: Vector2, last_point: Vector2) -> void:
 				particles.online_enemy_id,
 				rand_enemy.resource_path,
 				confirmed_pos,
-				particles.is_moving
+				particles.is_moving,
+				enemy_health
 			)
 			if error != OK:
 				push_error("Could not send enemy spawn (error %d)" % error)
@@ -271,13 +277,9 @@ func spawn_enemies(first_point: Vector2, last_point: Vector2) -> void:
 		parent.call_deferred("add_child", particles)
 
 func spawn_online_enemy(
-	id_x: int,
-	id_y: int,
-	enemy_id: int,
-	scene_path: String,
-	spawn_position: Vector2,
-	is_moving: bool
-) -> void:
+	id_x: int, id_y: int,
+	enemy_id: int, scene_path: String, spawn_position: Vector2,
+	is_moving: bool, network_health: float = -1.0) -> void:
 	if not is_online_session() \
 		or is_online_enemy_authority() \
 		or current_id_x != id_x \
@@ -305,6 +307,7 @@ func spawn_online_enemy(
 	particles.is_moving = is_moving
 	particles.movement_assigned = true
 	particles.online_enemy_id = enemy_id
+	particles.network_health = network_health
 	parent.add_child(particles)
 
 func register_online_enemy(enemy_id: int, enemy: BaseEnemy) -> void:
@@ -356,15 +359,15 @@ func apply_online_enemy_transform(enemy_id: int, enemy_position: Vector2, enemy_
 	if is_instance_valid(enemy):
 		enemy.receive_network_transform(enemy_position, enemy_rotation)
 
+func apply_online_enemy_health(enemy_id: int, enemy_health: float) -> void:
+	var enemy: BaseEnemy = online_enemies.get(enemy_id)
+	if is_instance_valid(enemy):
+		enemy.receive_network_health(enemy_health)
+
 func _on_online_enemy_spawn_received(
-	id_x: int,
-	id_y: int,
-	enemy_id: int,
-	scene_path: String,
-	spawn_position: Vector2,
-	is_moving: bool
-) -> void:
-	spawn_online_enemy(id_x, id_y, enemy_id, scene_path, spawn_position, is_moving)
+	id_x: int, id_y: int, enemy_id: int, scene_path: String,
+	spawn_position: Vector2, is_moving: bool, health: float) -> void:
+	spawn_online_enemy(id_x, id_y, enemy_id, scene_path, spawn_position, is_moving, health)
 
 func _on_online_enemy_transform_received(
 	id_x: int,
@@ -379,6 +382,21 @@ func _on_online_enemy_transform_received(
 func _on_online_enemy_killed_received(id_x: int, id_y: int, enemy_id: int) -> void:
 	if current_id_x == id_x and current_id_y == id_y:
 		remove_online_enemy(enemy_id)
+
+func _on_online_enemy_health_received(
+	id_x: int, id_y: int, enemy_id: int, health: float) -> void:
+	if current_id_x == id_x and current_id_y == id_y:
+		apply_online_enemy_health(enemy_id, health)
+
+func _on_online_enemy_damage_requested(
+	id_x: int, id_y: int, enemy_id: int, damage: float) -> void:
+	if not is_online_enemy_authority() \
+		or current_id_x != id_x \
+		or current_id_y != id_y:
+		return
+	var enemy: BaseEnemy = online_enemies.get(enemy_id)
+	if is_instance_valid(enemy):
+		enemy.take_damage(damage)
 
 func create_room(id_x: int, id_y: int) -> void:
 	var parent = get_tree().current_scene.find_child(ValueStorer.rooms_node)
