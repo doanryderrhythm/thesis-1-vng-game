@@ -42,6 +42,7 @@ class_name DebugUI
 #endregion
 
 @onready var pause_ui: ColorRect = $PauseNode
+@onready var retry_button: TextureButton = $PauseNode/HBoxContainer/RetryButton
 @export var retire_string: String
 
 @onready var minimap: ColorRect = $Minimap
@@ -52,12 +53,14 @@ var is_tutorial_on: bool = false
 #endregion
 
 func _ready() -> void:
-	if not ProfileManager.is_tutorial_finished:
+	if not ProfileManager.is_tutorial_finished and not GameManager.is_online_session():
 		ProfileManager.is_tutorial_finished = true
 		SaveSystem.save_game()
 		
 		toggle_tutorial(true)
 		get_tree().paused = true
+	if GameManager.is_online_session():
+		retry_button.visible = false
 	pass
 
 func _process(_delta: float) -> void:
@@ -275,7 +278,10 @@ func convert_difference_string_float(num: float) -> String:
 
 func toggle_pause(is_toggled: bool) -> void:
 	pause_ui.visible = is_toggled
-	get_tree().paused = is_toggled
+	if not GameManager.is_online_session():
+		get_tree().paused = is_toggled
+	else:
+		get_tree().paused = false
 
 func retry() -> void:
 	GameManager.destroy_everything()
