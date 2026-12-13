@@ -365,7 +365,8 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		return
 
 	var room: Dictionary = rooms[room_id]
-	if not room.get("game_in_progress", false) \
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
 		or room["current_room_x"] != id_x \
 		or room["current_room_y"] != id_y:
 		return
@@ -425,6 +426,45 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 			rpc_id(
 				member_id, "player_bullet_spawned", player_id, \
 				position, speed, angle, damage, texture_path, angular_velocity
+			)
+
+@rpc("any_peer") func request_enemy_bullet(
+	id_x: int, id_y: int,
+	position: Vector2, speed: float, angle: float, damage: float,
+	texture_path: String, angular_velocity: float, bullet_color: Color) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or not position.is_finite() \
+		or not is_finite(speed) \
+		or speed <= 0.0 \
+		or not is_finite(angle) \
+		or not is_finite(damage) \
+		or damage < 0.0 \
+		or not is_finite(angular_velocity) \
+		or not is_finite(bullet_color.r) \
+		or not is_finite(bullet_color.g) \
+		or not is_finite(bullet_color.b) \
+		or not is_finite(bullet_color.a) \
+		or not texture_path.begins_with("res://sprites/bullets/"):
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(
+				member_id, "enemy_bullet_spawned",
+				id_x, id_y,
+				position, speed, angle, damage,
+				texture_path, angular_velocity, bullet_color
 			)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
@@ -798,6 +838,12 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 
 @rpc("authority") func player_bullet_spawned(
 	_player_id: int, _position: Vector2, _speed: float, _angle: float, _damage: float, _angular_velocity: float) -> void:
+	pass
+
+@rpc("authority") func enemy_bullet_spawned(
+	_room_x: int, _room_y: int,
+	_position: Vector2, _speed: float, _angle: float, _damage: float,
+	_texture_path: String, _angular_velocity: float, _bullet_color: Color) -> void:
 	pass
 
 @rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(

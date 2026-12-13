@@ -467,6 +467,8 @@ func deduct_enemies() -> void:
 			return
 
 		if is_online_session():
+			if not is_online_enemy_authority():
+				return
 			room_completion_pending = true
 			var error: Error = Server.rpc_id(
 				1,

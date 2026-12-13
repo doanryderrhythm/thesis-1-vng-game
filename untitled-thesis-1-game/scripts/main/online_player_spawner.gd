@@ -19,6 +19,7 @@ func _ready() -> void:
 	is_online_game = Server.is_authenticated and not Server.current_room.is_empty()
 	Server.remote_player_transform_received.connect(_on_remote_player_transform_received)
 	Server.remote_player_bullet_received.connect(_on_remote_player_bullet_received)
+	Server.enemy_bullet_received.connect(_on_enemy_bullet_received)
 	call_deferred("_spawn_players")
 
 func _exit_tree() -> void:
@@ -26,6 +27,8 @@ func _exit_tree() -> void:
 		Server.remote_player_transform_received.disconnect(_on_remote_player_transform_received)
 	if Server.remote_player_bullet_received.is_connected(_on_remote_player_bullet_received):
 		Server.remote_player_bullet_received.disconnect(_on_remote_player_bullet_received)
+	if Server.enemy_bullet_received.is_connected(_on_enemy_bullet_received):
+		Server.enemy_bullet_received.disconnect(_on_enemy_bullet_received)
 
 func _process(delta: float) -> void:
 	_update_remote_avatars(delta)
@@ -143,6 +146,37 @@ func _on_remote_player_bullet_received(
 	bullet.damage = _damage
 	bullet.reenable_bullet()
 	bullet.angular_velocity = _angular_velocity
+	bullet.reparent(parent)
+
+func _on_enemy_bullet_received(
+	room_x: int, room_y: int,
+	position: Vector2, speed: float, angle: float, damage: float,
+	texture_path: String, angular_velocity: float, bullet_color: Color) -> void:
+	if not is_online_game or GameManager.current_id_x != room_x or GameManager.current_id_y != room_y:
+		return
+
+	var bullet_texture: Texture2D = load(texture_path) as Texture2D
+	if bullet_texture == null:
+		push_error("Received invalid enemy bullet texture: " + texture_path)
+		return
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.bullets_node)
+	if parent == null:
+		push_error("Bullets node not found!")
+		return
+
+	var bullet: BaseBullet = ObjectPoolManager.get_bullet_from_enemy_pool()
+	if bullet == null or not is_instance_valid(bullet):
+		push_error("Could not allocate a remote enemy bullet")
+		return
+	bullet.global_position = position
+	bullet.texture = bullet_texture
+	bullet.speed = speed
+	bullet.angle = angle
+	bullet.damage = damage
+	bullet.reenable_bullet()
+	bullet.angular_velocity = angular_velocity
+	bullet.modulate = bullet_color
 	bullet.reparent(parent)
 
 func _update_remote_avatars(delta: float) -> void:

@@ -24,6 +24,7 @@ signal room_details_changed(room_info: Dictionary)
 signal game_start_completed(success: bool, message: String)
 signal remote_player_transform_received(player_id: int, position: Vector2, rotation: float)
 signal remote_player_bullet_received(position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float)
+signal enemy_bullet_received(room_x: int, room_y: int, position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float, bullet_color: Color)
 signal snow_position_received(room_x: int, room_y: int, snowball_index: int, position: Vector2)
 signal enemy_spawn_received(room_x: int, room_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool)
 signal enemy_transform_received(room_x: int, room_y: int, enemy_id: int, position: Vector2, rotation: float)
@@ -164,6 +165,11 @@ func submit_profile(profile: Dictionary) -> void:
 	_position: Vector2, _speed: float, _angle: float, _damage: float, _texture_path: String, _angular_velocity: float) -> void:
 	pass
 
+@rpc("any_peer") func request_enemy_bullet(
+	_room_x: int, _room_y: int, _position: Vector2, _speed: float, _angle: float, _damage: float,
+	_texture_path: String, _angular_velocity: float, _bullet_color: Color) -> void:
+	pass
+
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_snow_position(
 	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2) -> void:
 	pass
@@ -253,6 +259,13 @@ func submit_profile(profile: Dictionary) -> void:
 		remote_player_bullet_received.emit(
 			position, speed, angle, damage, texture_path, angular_velocity
 		)
+
+@rpc("authority") func enemy_bullet_spawned(
+	room_x: int, room_y: int, position: Vector2, speed: float, angle: float, damage: float,
+	texture_path: String, angular_velocity: float, bullet_color: Color) -> void:
+	enemy_bullet_received.emit(
+		room_x, room_y, position, speed, angle, damage, texture_path, angular_velocity, bullet_color
+	)
 
 @rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
 	room_x: int, room_y: int, snowball_index: int, position: Vector2) -> void:

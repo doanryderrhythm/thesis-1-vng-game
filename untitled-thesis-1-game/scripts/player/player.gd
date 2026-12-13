@@ -239,8 +239,8 @@ func take_damage(_damage: float) -> void:
 	
 	if health <= 0:
 		is_dead = true
-		GameManager.is_going = false
 		if not GameManager.is_online_session():
+			GameManager.is_going = false
 			GameManager.destroy_everything()
 		GameManager.state_lose_change.emit()
 		GameManager.update_profile()

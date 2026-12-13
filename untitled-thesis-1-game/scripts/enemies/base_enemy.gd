@@ -175,6 +175,22 @@ func shoot_bullets() -> void:
 		
 		var parent = get_tree().current_scene.find_child(ValueStorer.bullets_node)
 		bullet.reparent(parent)
+		if GameManager.is_online_session():
+			var error: Error = Server.rpc_id(
+				1,
+				"request_enemy_bullet",
+				GameManager.current_id_x,
+				GameManager.current_id_y,
+				bullet.global_position,
+				bullet.speed,
+				bullet.angle,
+				bullet.damage,
+				bullet.texture.resource_path,
+				bullet.angular_velocity,
+				bullet.modulate
+			)
+			if error != OK:
+				push_error("Could not send enemy bullet (error %d)" % error)
 
 func _on_shooting_delay_timer_timeout() -> void:
 	if GameManager.is_online_session() and not GameManager.is_online_enemy_authority():
