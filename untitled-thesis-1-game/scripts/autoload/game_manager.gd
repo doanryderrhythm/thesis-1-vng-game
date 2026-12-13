@@ -81,11 +81,13 @@ signal room_start
 signal delete_bullets
 signal coin_change
 signal stats_change
+signal online_host_changed(previous_host_id: int, new_host_id: int)
 
 func _ready() -> void:
 	Server.enemy_spawn_received.connect(_on_online_enemy_spawn_received)
 	Server.enemy_transform_received.connect(_on_online_enemy_transform_received)
 	Server.enemy_killed_received.connect(_on_online_enemy_killed_received)
+	online_host_changed.connect(_on_online_host_changed)
 
 func reset() -> void:
 	is_gameplay = true
@@ -146,6 +148,19 @@ func is_online_enemy_authority() -> bool:
 	if not is_online_session():
 		return true
 	return Server.current_room.get("host_id", -1) == multiplayer.get_unique_id()
+
+func _on_online_host_changed(_previous_host_id: int, _new_host_id: int) -> void:
+	if not is_online_session():
+		return
+
+	var highest_enemy_id: int = -1
+	for enemy_id in online_enemies.keys():
+		if typeof(enemy_id) == TYPE_INT:
+			highest_enemy_id = maxi(highest_enemy_id, enemy_id)
+	for enemy_id in defeated_online_enemy_ids.keys():
+		if typeof(enemy_id) == TYPE_INT:
+			highest_enemy_id = maxi(highest_enemy_id, enemy_id)
+	next_online_enemy_id = highest_enemy_id + 1
 
 func _process(delta: float) -> void:
 	if is_going:

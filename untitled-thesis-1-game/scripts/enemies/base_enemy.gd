@@ -41,6 +41,7 @@ func _ready() -> void:
 	health = enemy_stats.health
 	damage = enemy_stats.damage
 	health_bar_sub_viewport.set_up_health(enemy_stats.health, health)
+	GameManager.online_host_changed.connect(_on_online_host_changed)
 	
 	dead.connect(GameManager.deduct_enemies)
 	goal = GameManager.player
@@ -68,6 +69,18 @@ func _ready() -> void:
 	shoot_delay_timer.wait_time = enemy_stats.shoot_delay
 	check_move()
 	pass
+
+func _on_online_host_changed(_previous_host_id: int, _new_host_id: int) -> void:
+	if not GameManager.is_online_session() or not GameManager.is_online_enemy_authority():
+		return
+	var player_spawner: OnlinePlayerSpawner = get_tree().current_scene.find_child(
+		"OnlinePlayers"
+	) as OnlinePlayerSpawner
+	if is_instance_valid(player_spawner):
+		var chase_targets: Array[Node2D] = player_spawner.get_chase_targets()
+		if not chase_targets.is_empty():
+			goal = chase_targets.pick_random()
+			navigation_agent.target_position = goal.global_transform.origin
 
 func check_move() -> void:
 	if not is_moving:
@@ -164,6 +177,8 @@ func shoot_bullets() -> void:
 		bullet.reparent(parent)
 
 func _on_shooting_delay_timer_timeout() -> void:
+	if GameManager.is_online_session() and not GameManager.is_online_enemy_authority():
+		return
 	shoot_bullets()
 	pass # Replace with function body.
 
@@ -268,4 +283,6 @@ func _notify_online_enemy_killed() -> void:
 		push_error("Could not send enemy kill (error %d)" % error)
 
 func _exit_tree() -> void:
+	if GameManager.online_host_changed.is_connected(_on_online_host_changed):
+		GameManager.online_host_changed.disconnect(_on_online_host_changed)
 	GameManager.unregister_online_enemy(online_enemy_id, self)

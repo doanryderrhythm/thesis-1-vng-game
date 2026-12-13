@@ -28,6 +28,8 @@ signal snow_position_received(room_x: int, room_y: int, snowball_index: int, pos
 signal enemy_spawn_received(room_x: int, room_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool)
 signal enemy_transform_received(room_x: int, room_y: int, enemy_id: int, position: Vector2, rotation: float)
 signal enemy_killed_received(room_x: int, room_y: int, enemy_id: int)
+signal weapon_event_received(room_x: int, room_y: int, event: Dictionary)
+signal weapon_transform_received(room_x: int, room_y: int, weapon_id: int, position: Vector2, rotation: float)
 
 func _ready():
 	pass
@@ -166,6 +168,14 @@ func submit_profile(profile: Dictionary) -> void:
 	_room_x: int, _room_y: int, _snowball_index: int, _position: Vector2) -> void:
 	pass
 
+@rpc("any_peer") func request_weapon_event(
+	_room_x: int, _room_y: int, _event: Dictionary) -> void:
+	pass
+
+@rpc("any_peer", "call_remote", "unreliable_ordered") func update_weapon_transform(
+	_room_x: int, _room_y: int, _weapon_id: int, _position: Vector2, _rotation: float) -> void:
+	pass
+
 @rpc("authority") func room_list_updated(rooms: Array[Dictionary]) -> void:
 	room_list_changed.emit(rooms)
 
@@ -183,8 +193,14 @@ func submit_profile(profile: Dictionary) -> void:
 
 @rpc("authority") func room_details_updated(room_info: Dictionary) -> void:
 	if room_info.get("room_id") == current_room.get("room_id"):
+		var previous_host_id: Variant = current_room.get("host_id", -1)
+		var new_host_id: Variant = room_info.get("host_id", -1)
 		current_room = room_info
 		room_details_changed.emit(room_info)
+		if typeof(previous_host_id) == TYPE_INT \
+			and typeof(new_host_id) == TYPE_INT \
+			and previous_host_id != new_host_id:
+			GameManager.online_host_changed.emit(previous_host_id, new_host_id)
 
 @rpc("authority") func start_game_started(level_type: int, room_seed: int, players: Array[Dictionary]) -> void:
 	var player_ids: Dictionary = {}
@@ -241,6 +257,14 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("authority", "call_remote", "unreliable_ordered") func snow_position_updated(
 	room_x: int, room_y: int, snowball_index: int, position: Vector2) -> void:
 	snow_position_received.emit(room_x, room_y, snowball_index, position)
+
+@rpc("authority") func weapon_event_relayed(
+	room_x: int, room_y: int, event: Dictionary) -> void:
+	weapon_event_received.emit(room_x, room_y, event)
+
+@rpc("authority", "call_remote", "unreliable_ordered") func weapon_transform_updated(
+	room_x: int, room_y: int, weapon_id: int, position: Vector2, rotation: float) -> void:
+	weapon_transform_received.emit(room_x, room_y, weapon_id, position, rotation)
 
 @rpc("authority") func enemy_spawned(
 	room_x: int, room_y: int, enemy_id: int, scene_path: String, position: Vector2, is_moving: bool) -> void:

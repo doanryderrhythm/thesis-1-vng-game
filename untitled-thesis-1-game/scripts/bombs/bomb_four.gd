@@ -12,7 +12,8 @@ class_name BombFour
 var rotate_rate: float
 
 func _ready() -> void:
-	rotate_rate = randf_range(30, 150)
+	if rotate_rate <= 0.0:
+		rotate_rate = randf_range(30, 150)
 	
 	warning_sprite.visible = true
 	harmful_sprite.visible = false

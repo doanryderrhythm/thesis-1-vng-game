@@ -14,7 +14,8 @@ var rotate_rate: float
 var shoot_attempts: int
 
 func _ready() -> void:
-	rotate_rate = randf_range(30, 150)
+	if rotate_rate <= 0.0:
+		rotate_rate = randf_range(30, 150)
 	
 	warning_sprite.visible = true
 	harmful_sprite.visible = false
@@ -43,6 +44,8 @@ func _on_shoot_timer_timeout() -> void:
 	pass
 
 func shoot_bullets() -> void:
+	if GameManager.is_online_session() and not GameManager.is_online_enemy_authority():
+		return
 	if shoot_attempts == 0:
 		return
 		
@@ -66,5 +69,6 @@ func shoot_bullets() -> void:
 		var parent = get_tree().current_scene.find_child(ValueStorer.bullets_node)
 		bullet.reparent(parent)
 		bullet.modulate = Color("ffc4ffff")
+		synchronize_projectile(bullet)
 		
 	shoot_attempts -= 1

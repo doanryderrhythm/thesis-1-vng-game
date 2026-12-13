@@ -22,12 +22,25 @@ func _ready() -> void:
 	snow_particles.emitting = false
 	target_position = global_position
 	Server.snow_position_received.connect(_on_snow_position_received)
+	GameManager.online_host_changed.connect(_on_online_host_changed)
 	
 	linear_velocity = Vector2.ZERO
 
 func _exit_tree() -> void:
 	if Server.snow_position_received.is_connected(_on_snow_position_received):
 		Server.snow_position_received.disconnect(_on_snow_position_received)
+	if GameManager.online_host_changed.is_connected(_on_online_host_changed):
+		GameManager.online_host_changed.disconnect(_on_online_host_changed)
+
+func _on_online_host_changed(_previous_host_id: int, _new_host_id: int) -> void:
+	if is_ready \
+		and GameManager.is_online_session() \
+		and not _is_remote_snowball() \
+		and linear_velocity == Vector2.ZERO:
+		linear_velocity = Vector2(
+			randf_range(-move_speed, move_speed),
+			randf_range(-move_speed, move_speed)
+		)
 
 func _on_warning_timer_timeout() -> void:
 	is_ready = true
