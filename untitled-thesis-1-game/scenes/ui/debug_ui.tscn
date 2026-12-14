@@ -58,12 +58,6 @@ outline_color = Color(0, 0, 0, 1)
 [sub_resource type="LabelSettings" id="LabelSettings_ujo3m"]
 font_size = 40
 
-[sub_resource type="LabelSettings" id="LabelSettings_ukyxi"]
-line_spacing = 0.0
-font_size = 124
-outline_size = 10
-outline_color = Color(0, 0, 0, 1)
-
 [sub_resource type="GDScript" id="GDScript_f6xhk"]
 resource_name = "pause_nav_button"
 script/source = "extends TextureButton
@@ -76,6 +70,16 @@ func _process(_delta: float) -> void:
 	else:
 		text.label_settings.font_color = Color.WHITE
 "
+
+[sub_resource type="LabelSettings" id="LabelSettings_5llui"]
+line_spacing = 0.0
+font_size = 36
+
+[sub_resource type="LabelSettings" id="LabelSettings_ukyxi"]
+line_spacing = 0.0
+font_size = 124
+outline_size = 10
+outline_color = Color(0, 0, 0, 1)
 
 [sub_resource type="LabelSettings" id="LabelSettings_f6xhk"]
 line_spacing = 0.0
@@ -929,8 +933,39 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("3_qctl6")
-text = "Your game is over. Pause to leave early."
+text = "Your game is over. Retire early?"
 label_settings = SubResource("LabelSettings_ujo3m")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RetireButton" type="TextureButton" parent="OnlineOverNode" unique_id=368489248]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = 110.0
+offset_right = 150.0
+offset_bottom = 184.0
+grow_horizontal = 2
+grow_vertical = 2
+texture_normal = ExtResource("8_f6xhk")
+texture_pressed = ExtResource("9_hqpec")
+texture_hover = ExtResource("10_hr2xk")
+script = SubResource("GDScript_f6xhk")
+
+[node name="Label" type="Label" parent="OnlineOverNode/RetireButton" unique_id=900818239]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_qctl6")
+text = "Retire"
+label_settings = SubResource("LabelSettings_5llui")
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -1324,6 +1359,7 @@ libraries/ = SubResource("AnimationLibrary_141q6")
 [node name="StatsChangeAnimationPlayer" type="AnimationPlayer" parent="." unique_id=1684763581]
 libraries/ = SubResource("AnimationLibrary_71sgh")
 
+[connection signal="pressed" from="OnlineOverNode/RetireButton" to="." method="_on_retire_button_pressed"]
 [connection signal="pressed" from="PauseNode/HBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]
 [connection signal="pressed" from="PauseNode/HBoxContainer/RetryButton" to="." method="_on_retry_button_pressed"]
 [connection signal="pressed" from="PauseNode/HBoxContainer/RetireButton" to="." method="_on_retire_button_pressed"]
