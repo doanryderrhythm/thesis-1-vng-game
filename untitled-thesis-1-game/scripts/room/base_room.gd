@@ -203,6 +203,8 @@ func start_stage(is_toggled: bool, is_game_start: bool = false) -> void:
 	start_area_collision.disabled = is_toggled
 	
 func _on_start_area_2d_area_entered(_area: Area2D) -> void:
+	if _area.name != "StartArea2D" or not (_area.get_parent() is Player):
+		return
 	if is_executed or (id_x == 0 and id_y == 0):
 		return
 
@@ -216,6 +218,8 @@ func _on_start_area_2d_area_entered(_area: Area2D) -> void:
 	pass # Replace with function body.
 
 func _on_start_area_2d_area_exited(_area: Area2D) -> void:
+	if _area.name != "StartArea2D" or not (_area.get_parent() is Player):
+		return
 	if not GameManager.is_online_session() or is_executed or (id_x == 0 and id_y == 0):
 		return
 
