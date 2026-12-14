@@ -6,6 +6,7 @@
 [ext_resource type="AudioStream" uid="uid://d3bpal3wyq54m" path="res://sfx/door_close.wav" id="4_ativ4"]
 [ext_resource type="Texture2D" uid="uid://x38dvjwk7jvm" path="res://sprites/rooms/room_normal_floor.png" id="4_mhjnj"]
 [ext_resource type="Texture2D" uid="uid://blmvcbloyiin4" path="res://sprites/effects/glow.png" id="4_u6ncq"]
+[ext_resource type="Theme" uid="uid://diygj3e5jlw6y" path="res://themes/text_theme.tres" id="7_xp0a8"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_u6ncq"]
 blend_mode = 1
@@ -23,6 +24,10 @@ size = Vector2(2250, 2250)
 vertices = PackedVector2Array(778, 502, 502, 502, 266, 266, 266, -266, 502, -502, 1147.9922, -1147, 1147, 1146, 778, -502, 778, -778, 778, 778, -1147, 1146, 502, 778, -502, 778, -778, 778, -1147, -1147.9922, 502, -778, -778, 502, -502, -502, -502, -778, -266, -266, -778, -778, -266, 266, -502, 502, -778, -502)
 polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3, 4), PackedInt32Array(5, 6, 7, 8), PackedInt32Array(9, 6, 10, 11), PackedInt32Array(11, 10, 12, 1), PackedInt32Array(13, 12, 10), PackedInt32Array(14, 5, 8, 15), PackedInt32Array(13, 10, 14, 16), PackedInt32Array(17, 18, 15, 4, 3, 19), PackedInt32Array(14, 15, 18), PackedInt32Array(14, 18, 20), PackedInt32Array(21, 2, 1, 12, 22), PackedInt32Array(22, 16, 14, 23), PackedInt32Array(4, 7, 6, 0), PackedInt32Array(6, 9, 0), PackedInt32Array(23, 17, 19, 21, 22), PackedInt32Array(14, 20, 23)])
 outlines = Array[PackedVector2Array]([PackedVector2Array(-1157, -1158, 1158, -1157, 1157, 1156, -1157, 1156)])
+
+[sub_resource type="LabelSettings" id="LabelSettings_ujo3m"]
+font_size = 500
+font_color = Color(1, 1, 1, 0.47058824)
 
 [sub_resource type="Animation" id="Animation_u6ncq"]
 length = 0.001
@@ -404,6 +409,20 @@ bus = &"SFX"
 
 [node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=1834800968]
 navigation_polygon = SubResource("NavigationPolygon_oxyh5")
+
+[node name="TextCheckPlayer2D" type="Node2D" parent="." unique_id=111605600]
+visible = false
+
+[node name="TextCheckPlayerLabel" type="Label" parent="TextCheckPlayer2D" unique_id=248549407]
+offset_left = -1300.0
+offset_top = -1300.0
+offset_right = 1300.0
+offset_bottom = 1300.0
+theme = ExtResource("7_xp0a8")
+text = "0/x"
+label_settings = SubResource("LabelSettings_ujo3m")
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="RoomAnimationPlayer" type="AnimationPlayer" parent="." unique_id=651746508]
 libraries/ = SubResource("AnimationLibrary_xp0a8")

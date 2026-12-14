@@ -36,6 +36,11 @@ func _ready() -> void:
 #region FUNCTIONS CONNECTED TO EVENTS
 
 func _on_survival_time_added(time_span: float) -> void:
+	var current_scene := get_tree().current_scene
+	if current_scene == null \
+		or current_scene.scene_file_path != "res://scenes/main_scenes/play_scene.tscn":
+		return
+
 	total_survival_time += time_span
 	check_achievement("survival_0")
 

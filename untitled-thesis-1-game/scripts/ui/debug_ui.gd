@@ -41,8 +41,15 @@ class_name DebugUI
 @onready var shoot_value: Label = $VBoxContainer/ShootStats/Value
 #endregion
 
+@onready var online_over_node: ColorRect = $OnlineOverNode
+
 @onready var pause_ui: ColorRect = $PauseNode
+@onready var waiting_label: Label = $ResultNode/Background/OnlineWaitingLabel
+@onready var retry_button: TextureButton = $PauseNode/HBoxContainer/RetryButton
+@onready var result_retry_button: TextureButton = $ResultNode/Background/ButtonsContainer/RetryButton
 @export var retire_string: String
+var retire_pending: bool = false
+var retry_vote_pending: bool = false
 
 @onready var minimap: ColorRect = $Minimap
 
@@ -52,13 +59,20 @@ var is_tutorial_on: bool = false
 #endregion
 
 func _ready() -> void:
-	if not ProfileManager.is_tutorial_finished:
+	if not ProfileManager.is_tutorial_finished and not GameManager.is_online_session():
 		ProfileManager.is_tutorial_finished = true
 		SaveSystem.save_game()
 		
 		toggle_tutorial(true)
 		get_tree().paused = true
+	if GameManager.is_online_session():
+		retry_button.visible = false
+	Server.retry_vote_completed.connect(_on_retry_vote_completed)
 	pass
+
+func _exit_tree() -> void:
+	if Server.retry_vote_completed.is_connected(_on_retry_vote_completed):
+		Server.retry_vote_completed.disconnect(_on_retry_vote_completed)
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(GameManager.player):
@@ -107,6 +121,7 @@ func set_up() -> void:
 	GameManager.score_change.connect(change_score)
 	GameManager.coin_change.connect(change_coin)
 	GameManager.stats_change.connect(change_in_game_stats)
+	Server.online_player_death_state_changed.connect(_on_online_player_death_updated)
 	
 	update_minimap()
 
@@ -227,9 +242,30 @@ func update_result_screen() -> void:
 	SaveSystem.save_game()
 
 func show_restart() -> void:
+	if GameManager.is_online_session():
+		online_over_node.visible = true
+		result_screen.visible = false
+		pause_ui.visible = false
+		var error: Error = Server.rpc_id(1, "report_player_death")
+		if error != OK:
+			push_error("Could not report player death (error %d)" % error)
+		return
+
+	show_result_screen()
+
+func _on_online_player_death_updated(
+	_inactive_player_id: int, all_players_dead: bool) -> void:
+	if not all_players_dead or result_screen.visible:
+		return
+
+	online_over_node.visible = false
+	show_result_screen()
+
+func show_result_screen() -> void:
 	result_anim_player.play("default")
 	update_result_screen()
 	result_screen.visible = true
+	pause_ui.visible = false
 	pass
 
 func update_minimap() -> void:
@@ -275,17 +311,71 @@ func convert_difference_string_float(num: float) -> String:
 
 func toggle_pause(is_toggled: bool) -> void:
 	pause_ui.visible = is_toggled
-	get_tree().paused = is_toggled
+	if not GameManager.is_online_session():
+		get_tree().paused = is_toggled
+	else:
+		get_tree().paused = false
 
 func retry() -> void:
+	if GameManager.is_online_session():
+		if retry_vote_pending:
+			return
+
+		retry_vote_pending = true
+		result_retry_button.disabled = true
+		waiting_label.visible = true
+		var error: Error = Server.rpc_id(1, "request_retry_to_lobby")
+		if error != OK:
+			retry_vote_pending = false
+			result_retry_button.disabled = false
+			push_error("Could not send the retry vote (error %d)" % error)
+		return
+
 	GameManager.destroy_everything()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
+func _on_retry_vote_completed(success: bool, message: String) -> void:
+	retry_vote_pending = false
+	if not success:
+		result_retry_button.disabled = false
+		push_error("Could not submit the retry vote: " + message)
+
 func retire() -> void:
+	if retire_pending:
+		return
+
+	if GameManager.is_online_session():
+		retire_pending = true
+		Server.room_leave_completed.connect(
+			_on_retire_room_leave_completed, CONNECT_ONE_SHOT
+		)
+		var error: Error = Server.rpc_id(1, "leave_room")
+		if error != OK:
+			Server.room_leave_completed.disconnect(_on_retire_room_leave_completed)
+			retire_pending = false
+			push_error("Could not send the room leave request (error %d)" % error)
+		return
+
+	_finish_retire()
+
+func _on_retire_room_leave_completed(success: bool, message: String) -> void:
+	retire_pending = false
+	if not success:
+		push_error("Could not leave room: " + message)
+		return
+
+	Server.current_room.clear()
+	Server.starting_players.clear()
+	Server.starting_room_seed = -1
+	_finish_retire()
+
+func _finish_retire() -> void:
 	GameManager.destroy_everything()
 	get_tree().paused = false
-	get_tree().change_scene_to_file(retire_string)
+	var error: Error = get_tree().change_scene_to_file(retire_string)
+	if error != OK:
+		push_error("Could not retire from the game (error %d)" % error)
 
 func _on_resume_button_pressed() -> void:
 	toggle_pause(false)

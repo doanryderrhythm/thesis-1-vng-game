@@ -3,11 +3,13 @@ class_name Coin
 
 func _ready() -> void:
 	interact_collision.disabled = true
-	linear_velocity = Vector2(
-		randf_range(-700, 700),
-		randf_range(-700, 700)
-	)
-	pass
+	if online_collectible_id >= 0:
+		linear_velocity = online_initial_velocity
+	else:
+		linear_velocity = Vector2(
+			randf_range(-700, 700),
+			randf_range(-700, 700)
+		)
 
 func take_effect() -> void:
 	GameManager.add_coin(1)
@@ -16,6 +18,7 @@ func take_effect() -> void:
 	pass
 
 func _on_interact_area_2d_interact(_area: Area2D) -> void:
-	take_effect()
-	play_audio(AudioStorer.coin_collect, _area)
-	pass # Replace with function body.
+	try_collect(_area)
+
+func get_collectible_audio() -> AudioStreamWAV:
+	return AudioStorer.coin_collect

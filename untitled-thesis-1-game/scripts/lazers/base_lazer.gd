@@ -22,6 +22,7 @@ var is_spawned: bool = false;
 
 var warning_timer_value: float = 1.5
 var finish_timer_value: float = 1
+var online_weapon_id: int = -1
 
 @onready var anim_player: AnimationPlayer = $AnimationPlayer
 
@@ -31,7 +32,9 @@ func _ready() -> void:
 	lazer_hit_collision.disabled = true
 	
 	warning_timer.wait_time = warning_timer_value
+	warning_timer.one_shot = true
 	finish_timer.wait_time = finish_timer_value
+	finish_timer.one_shot = true
 	
 	warning_timer.start()
 
@@ -40,36 +43,65 @@ func _process(_delta: float) -> void:
 	pass
 
 func _physics_process(_delta: float) -> void:
+	if _is_remote_online_weapon():
+		return
 	if raycast_A.is_colliding() and raycast_B.is_colliding() and !is_spawned:
 		var pos_A = raycast_A.get_collision_point()
 		var pos_B = raycast_B.get_collision_point()
-		point_A.position = to_local(pos_A)
-		point_B.position = to_local(pos_B)
-		anim_player.play("default")
-		warning_lazer.clear_points()
-		warning_lazer.add_point(to_local(pos_A))
-		warning_lazer.add_point(to_local(pos_B))
-		finish_lazer.clear_points()
-		finish_lazer.add_point(to_local(pos_A))
-		finish_lazer.add_point(to_local(pos_B))
-		glow_lazer.clear_points()
-		glow_lazer.add_point(to_local(pos_A))
-		glow_lazer.add_point(to_local(pos_B))
-		lazer_hit_collision.shape.a = to_local(pos_A)
-		lazer_hit_collision.shape.b = to_local(pos_B)
-		is_spawned = true
+		apply_network_geometry(pos_A, pos_B)
+		if GameManager.is_online_session():
+			_get_room().publish_lazer_geometry(online_weapon_id, pos_A, pos_B)
+
+func apply_network_geometry(pos_A: Vector2, pos_B: Vector2) -> void:
+	point_A.position = to_local(pos_A)
+	point_B.position = to_local(pos_B)
+	anim_player.play("default")
+	warning_lazer.clear_points()
+	warning_lazer.add_point(to_local(pos_A))
+	warning_lazer.add_point(to_local(pos_B))
+	finish_lazer.clear_points()
+	finish_lazer.add_point(to_local(pos_A))
+	finish_lazer.add_point(to_local(pos_B))
+	glow_lazer.clear_points()
+	glow_lazer.add_point(to_local(pos_A))
+	glow_lazer.add_point(to_local(pos_B))
+	lazer_hit_collision.shape.a = to_local(pos_A)
+	lazer_hit_collision.shape.b = to_local(pos_B)
+	is_spawned = true
 
 func _on_warning_timer_timeout() -> void:
+	if _is_remote_online_weapon():
+		return
+	if GameManager.is_online_session():
+		_get_room().publish_weapon_activation(online_weapon_id, Room.WeaponType.LAZER)
+	activate(true)
+
+func activate(start_finish_timer: bool) -> void:
 	finish_lazer.visible = true
 	finish_lazer.process_mode = Node.PROCESS_MODE_INHERIT
 	glow_lazer.visible = true
 	glow_lazer.process_mode = Node.PROCESS_MODE_INHERIT
-	finish_timer.start()
+	if start_finish_timer:
+		finish_timer.start()
 	lazer_shoot_audio.play()
 	
 	lazer_hit_collision.disabled = false
 	pass # Replace with function body.
 
+func receive_network_activation() -> void:
+	activate(false)
+
 func _on_finish_timer_timeout() -> void:
+	if _is_remote_online_weapon():
+		return
+	if GameManager.is_online_session():
+		_get_room().publish_weapon_removal(online_weapon_id, false, global_position)
 	queue_free()
 	pass # Replace with function body.
+
+func _is_remote_online_weapon() -> bool:
+	return online_weapon_id >= 0 and GameManager.is_online_session() \
+		and not GameManager.is_online_enemy_authority()
+
+func _get_room() -> Room:
+	return get_parent().get_parent() as Room

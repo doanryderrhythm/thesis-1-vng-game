@@ -122,6 +122,8 @@ func request_create_account() -> void:
 			print("Couldn't create account, please try again")
 		elif message == 2:
 			print("The username already exist, please use a different username")
+		elif message == 4:
+			print("Account storage is unavailable. Please try again later")
 	_finish_login_attempt(false)
 
 func _finish_login_attempt(is_successful: bool) -> void:
