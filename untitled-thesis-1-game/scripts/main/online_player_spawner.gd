@@ -20,6 +20,7 @@ func _ready() -> void:
 	Server.remote_player_transform_received.connect(_on_remote_player_transform_received)
 	Server.remote_player_bullet_received.connect(_on_remote_player_bullet_received)
 	Server.enemy_bullet_received.connect(_on_enemy_bullet_received)
+	Server.room_details_changed.connect(_on_room_details_changed)
 	call_deferred("_spawn_players")
 
 func _exit_tree() -> void:
@@ -29,12 +30,17 @@ func _exit_tree() -> void:
 		Server.remote_player_bullet_received.disconnect(_on_remote_player_bullet_received)
 	if Server.enemy_bullet_received.is_connected(_on_enemy_bullet_received):
 		Server.enemy_bullet_received.disconnect(_on_enemy_bullet_received)
+	if Server.room_details_changed.is_connected(_on_room_details_changed):
+		Server.room_details_changed.disconnect(_on_room_details_changed)
 
 func _process(delta: float) -> void:
 	_update_remote_avatars(delta)
 	_send_local_transform(delta)
 
 func _spawn_players() -> void:
+	if not is_online_game:
+		return
+
 	var players: Array[Dictionary] = Server.starting_players.duplicate(true)
 	if players.size() <= 1:
 		return
@@ -119,6 +125,43 @@ func _on_remote_player_transform_received(
 	if remote_avatars.has(player_id):
 		remote_positions[player_id] = position
 		remote_rotations[player_id] = rotation
+
+func _on_room_details_changed(room_info: Dictionary) -> void:
+	if not is_online_game:
+		return
+
+	var player_ids: Variant = room_info.get("player_ids")
+	if typeof(player_ids) != TYPE_ARRAY:
+		push_error("Received invalid player list from the game server")
+		return
+
+	var active_player_ids: Dictionary = {}
+	for player_id in player_ids:
+		if typeof(player_id) != TYPE_INT:
+			push_error("Received invalid player ID from the game server")
+			return
+		active_player_ids[player_id] = true
+
+	var remaining_players: Array[Dictionary] = []
+	for player_info in Server.starting_players:
+		if active_player_ids.has(player_info.get("player_id")):
+			remaining_players.append(player_info)
+	Server.starting_players = remaining_players
+
+	for player_id in remote_avatars.keys():
+		if active_player_ids.has(player_id):
+			continue
+
+		var avatar: Sprite2D = remote_avatars[player_id]
+		if is_instance_valid(avatar):
+			avatar.visible = false
+			avatar.queue_free()
+		remote_avatars.erase(player_id)
+		remote_name_labels.erase(player_id)
+		remote_positions.erase(player_id)
+		remote_rotations.erase(player_id)
+
+	GameManager.set_online_room_entry_labels_visible(true)
 
 func _on_remote_player_bullet_received(
 	_position: Vector2, _speed: float, _angle: float, _damage: float, _texture_path: String, _angular_velocity: float) -> void:

@@ -44,6 +44,7 @@ class_name DebugUI
 @onready var pause_ui: ColorRect = $PauseNode
 @onready var retry_button: TextureButton = $PauseNode/HBoxContainer/RetryButton
 @export var retire_string: String
+var retire_pending: bool = false
 
 @onready var minimap: ColorRect = $Minimap
 
@@ -289,9 +290,40 @@ func retry() -> void:
 	get_tree().reload_current_scene()
 
 func retire() -> void:
+	if retire_pending:
+		return
+
+	if GameManager.is_online_session():
+		retire_pending = true
+		Server.room_leave_completed.connect(
+			_on_retire_room_leave_completed, CONNECT_ONE_SHOT
+		)
+		var error: Error = Server.rpc_id(1, "leave_room")
+		if error != OK:
+			Server.room_leave_completed.disconnect(_on_retire_room_leave_completed)
+			retire_pending = false
+			push_error("Could not send the room leave request (error %d)" % error)
+		return
+
+	_finish_retire()
+
+func _on_retire_room_leave_completed(success: bool, message: String) -> void:
+	retire_pending = false
+	if not success:
+		push_error("Could not leave room: " + message)
+		return
+
+	Server.current_room.clear()
+	Server.starting_players.clear()
+	Server.starting_room_seed = -1
+	_finish_retire()
+
+func _finish_retire() -> void:
 	GameManager.destroy_everything()
 	get_tree().paused = false
-	get_tree().change_scene_to_file(retire_string)
+	var error: Error = get_tree().change_scene_to_file(retire_string)
+	if error != OK:
+		push_error("Could not retire from the game (error %d)" % error)
 
 func _on_resume_button_pressed() -> void:
 	toggle_pause(false)
