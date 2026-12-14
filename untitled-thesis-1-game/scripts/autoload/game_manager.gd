@@ -632,6 +632,10 @@ func enter_room(id_x: int, id_y: int) -> void:
 	spawn_enemies(room.first_point.global_position, room.last_point.global_position)
 
 func update_online_room_entries(entries: Array[Dictionary], total_count: int) -> void:
+	rooms = rooms.filter(func(room):
+		return is_instance_valid(room)
+	)
+
 	for room in rooms:
 		if room.id_x == 0 and room.id_y == 0:
 			continue
@@ -642,6 +646,10 @@ func update_online_room_entries(entries: Array[Dictionary], total_count: int) ->
 		room.update_online_player_entry_count(room_entered_count, total_count, true)
 
 func set_online_room_entry_labels_visible(is_visible: bool) -> void:
+	rooms = rooms.filter(func(room):
+		return is_instance_valid(room)
+	)
+
 	for room in rooms:
 		room.update_online_player_entry_count(
 			0,

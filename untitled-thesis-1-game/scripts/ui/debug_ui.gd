@@ -41,6 +41,8 @@ class_name DebugUI
 @onready var shoot_value: Label = $VBoxContainer/ShootStats/Value
 #endregion
 
+@onready var online_over_node: ColorRect = $OnlineOverNode
+
 @onready var pause_ui: ColorRect = $PauseNode
 @onready var retry_button: TextureButton = $PauseNode/HBoxContainer/RetryButton
 @export var retire_string: String
@@ -111,6 +113,7 @@ func set_up() -> void:
 	GameManager.score_change.connect(change_score)
 	GameManager.coin_change.connect(change_coin)
 	GameManager.stats_change.connect(change_in_game_stats)
+	Server.online_player_death_state_changed.connect(_on_online_player_death_updated)
 	
 	update_minimap()
 
@@ -231,6 +234,26 @@ func update_result_screen() -> void:
 	SaveSystem.save_game()
 
 func show_restart() -> void:
+	if GameManager.is_online_session():
+		online_over_node.visible = true
+		result_screen.visible = false
+		pause_ui.visible = false
+		var error: Error = Server.rpc_id(1, "report_player_death")
+		if error != OK:
+			push_error("Could not report player death (error %d)" % error)
+		return
+
+	show_result_screen()
+
+func _on_online_player_death_updated(
+	_inactive_player_id: int, all_players_dead: bool) -> void:
+	if not all_players_dead or result_screen.visible:
+		return
+
+	online_over_node.visible = false
+	show_result_screen()
+
+func show_result_screen() -> void:
 	result_anim_player.play("default")
 	update_result_screen()
 	result_screen.visible = true

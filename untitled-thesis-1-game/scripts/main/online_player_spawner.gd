@@ -21,6 +21,7 @@ func _ready() -> void:
 	Server.remote_player_bullet_received.connect(_on_remote_player_bullet_received)
 	Server.enemy_bullet_received.connect(_on_enemy_bullet_received)
 	Server.room_details_changed.connect(_on_room_details_changed)
+	Server.online_player_death_state_changed.connect(_on_online_player_death_state_changed)
 	call_deferred("_spawn_players")
 
 func _exit_tree() -> void:
@@ -32,6 +33,12 @@ func _exit_tree() -> void:
 		Server.enemy_bullet_received.disconnect(_on_enemy_bullet_received)
 	if Server.room_details_changed.is_connected(_on_room_details_changed):
 		Server.room_details_changed.disconnect(_on_room_details_changed)
+	if Server.online_player_death_state_changed.is_connected(
+		_on_online_player_death_state_changed
+	):
+		Server.online_player_death_state_changed.disconnect(
+			_on_online_player_death_state_changed
+		)
 
 func _process(delta: float) -> void:
 	_update_remote_avatars(delta)
@@ -125,6 +132,15 @@ func _on_remote_player_transform_received(
 	if remote_avatars.has(player_id):
 		remote_positions[player_id] = position
 		remote_rotations[player_id] = rotation
+
+func _on_online_player_death_state_changed(
+	player_id: int, _all_players_dead: bool) -> void:
+	if not remote_avatars.has(player_id):
+		return
+
+	var avatar: Sprite2D = remote_avatars[player_id]
+	if is_instance_valid(avatar):
+		avatar.visible = false
 
 func _on_room_details_changed(room_info: Dictionary) -> void:
 	if not is_online_game:
