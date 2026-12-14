@@ -98,6 +98,7 @@ func _ready() -> void:
 
 func reset() -> void:
 	is_gameplay = true
+	is_going = false
 	is_locked = false
 	in_level_coins = 0
 	room_completion_pending = false
