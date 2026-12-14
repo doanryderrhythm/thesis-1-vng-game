@@ -44,9 +44,12 @@ class_name DebugUI
 @onready var online_over_node: ColorRect = $OnlineOverNode
 
 @onready var pause_ui: ColorRect = $PauseNode
+@onready var waiting_label: Label = $ResultNode/Background/OnlineWaitingLabel
 @onready var retry_button: TextureButton = $PauseNode/HBoxContainer/RetryButton
+@onready var result_retry_button: TextureButton = $ResultNode/Background/ButtonsContainer/RetryButton
 @export var retire_string: String
 var retire_pending: bool = false
+var retry_vote_pending: bool = false
 
 @onready var minimap: ColorRect = $Minimap
 
@@ -64,7 +67,12 @@ func _ready() -> void:
 		get_tree().paused = true
 	if GameManager.is_online_session():
 		retry_button.visible = false
+	Server.retry_vote_completed.connect(_on_retry_vote_completed)
 	pass
+
+func _exit_tree() -> void:
+	if Server.retry_vote_completed.is_connected(_on_retry_vote_completed):
+		Server.retry_vote_completed.disconnect(_on_retry_vote_completed)
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(GameManager.player):
@@ -309,9 +317,29 @@ func toggle_pause(is_toggled: bool) -> void:
 		get_tree().paused = false
 
 func retry() -> void:
+	if GameManager.is_online_session():
+		if retry_vote_pending:
+			return
+
+		retry_vote_pending = true
+		result_retry_button.disabled = true
+		waiting_label.visible = true
+		var error: Error = Server.rpc_id(1, "request_retry_to_lobby")
+		if error != OK:
+			retry_vote_pending = false
+			result_retry_button.disabled = false
+			push_error("Could not send the retry vote (error %d)" % error)
+		return
+
 	GameManager.destroy_everything()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func _on_retry_vote_completed(success: bool, message: String) -> void:
+	retry_vote_pending = false
+	if not success:
+		result_retry_button.disabled = false
+		push_error("Could not submit the retry vote: " + message)
 
 func retire() -> void:
 	if retire_pending:

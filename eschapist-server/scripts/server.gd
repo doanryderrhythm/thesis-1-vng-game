@@ -179,6 +179,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"game_in_progress": false,
 		"team_score": 0,
 		"dead_players": {},
+		"retry_players": {},
 		"current_room_x": 0,
 		"current_room_y": 0,
 		"player_room_entries": {},
@@ -307,6 +308,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["game_in_progress"] = false
 	room["team_score"] = 0
 	room["dead_players"] = {}
+	room["retry_players"] = {}
 	room["current_room_x"] = 0
 	room["current_room_y"] = 0
 	room["player_room_entries"] = {}
@@ -322,6 +324,48 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	for member_id in room["members"]:
 		rpc_id(member_id, "start_game_started", room["room_type"], room_seed, players)
 	_send_game_start_result(player_id, true, "")
+
+@rpc("any_peer") func request_retry_to_lobby() -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id):
+		_send_retry_vote_result(player_id, false, "Player is not authenticated")
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		_send_retry_vote_result(player_id, false, "Player is not in a room")
+		return
+
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_started", false):
+		_send_retry_vote_result(player_id, false, "The game is not over")
+		return
+
+	var members: Array = room.get("members", [])
+	var dead_players: Dictionary = room.get("dead_players", {})
+	var retry_players: Dictionary = room.get("retry_players", {})
+	for member_id in members:
+		if not dead_players.has(member_id):
+			_send_retry_vote_result(player_id, false, "Not all players have finished the game")
+			return
+
+	retry_players[player_id] = true
+	room["retry_players"] = retry_players
+	rooms[room_id] = room
+	_send_retry_vote_result(player_id, true, "")
+
+	for member_id in members:
+		if not retry_players.has(member_id):
+			return
+
+	room["game_started"] = false
+	room["game_in_progress"] = false
+	room["dead_players"] = {}
+	room["retry_players"] = {}
+	room["player_room_entries"] = {}
+	rooms[room_id] = room
+	for member_id in members:
+		rpc_id(member_id, "return_to_online_lobby")
 
 @rpc("any_peer") func request_enter_game_room(id_x: int, id_y: int) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
@@ -1048,6 +1092,9 @@ func _send_room_join_result(player_id: int, success: bool, message: String, room
 func _send_room_leave_result(player_id: int, success: bool, message: String) -> void:
 	rpc_id(player_id, "room_leave_result", success, message)
 
+func _send_retry_vote_result(player_id: int, success: bool, message: String) -> void:
+	rpc_id(player_id, "retry_vote_result", success, message)
+
 func _send_room_update_result(player_id: int, success: bool, message: String) -> void:
 	rpc_id(player_id, "room_update_result", success, message)
 
@@ -1117,6 +1164,12 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 	pass
 
 @rpc("authority") func start_game_result(_success: bool, _message: String) -> void:
+	pass
+
+@rpc("authority") func retry_vote_result(_success: bool, _message: String) -> void:
+	pass
+
+@rpc("authority") func return_to_online_lobby() -> void:
 	pass
 
 @rpc("authority") func game_room_entered(_id_x: int, _id_y: int) -> void:

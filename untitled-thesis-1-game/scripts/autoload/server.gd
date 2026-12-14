@@ -22,6 +22,7 @@ signal room_leave_completed(success: bool, message: String)
 signal room_update_completed(success: bool, message: String)
 signal room_details_changed(room_info: Dictionary)
 signal game_start_completed(success: bool, message: String)
+signal retry_vote_completed(success: bool, message: String)
 signal online_player_death_state_changed(inactive_player_id: int, all_players_dead: bool)
 signal team_score_received(score: int)
 signal remote_player_transform_received(player_id: int, position: Vector2, rotation: float)
@@ -138,6 +139,9 @@ func submit_profile(profile: Dictionary) -> void:
 	pass
 
 @rpc("any_peer") func leave_room() -> void:
+	pass
+
+@rpc("any_peer") func request_retry_to_lobby() -> void:
 	pass
 
 @rpc("any_peer") func request_start_game() -> void:
@@ -264,6 +268,25 @@ func submit_profile(profile: Dictionary) -> void:
 
 @rpc("authority") func start_game_result(success: bool, message: String) -> void:
 	game_start_completed.emit(success, message)
+
+@rpc("authority") func retry_vote_result(success: bool, message: String) -> void:
+	retry_vote_completed.emit(success, message)
+
+@rpc("authority") func return_to_online_lobby() -> void:
+	var current_scene := get_tree().current_scene
+	if current_scene == null or current_scene.scene_file_path != "res://scenes/main_scenes/play_scene.tscn":
+		push_error("Cannot return to the online lobby from the current scene")
+		return
+
+	GameManager.destroy_everything()
+	starting_players.clear()
+	starting_room_seed = -1
+	get_tree().paused = false
+	var error: Error = get_tree().change_scene_to_file(
+		"res://scenes/main_scenes/online_lobby.tscn"
+	)
+	if error != OK:
+		push_error("Could not return to the online lobby (error %d)" % error)
 
 @rpc("authority") func game_room_entered(id_x: int, id_y: int) -> void:
 	GameManager.enter_room(id_x, id_y)
