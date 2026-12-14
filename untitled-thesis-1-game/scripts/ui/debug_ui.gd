@@ -234,6 +234,7 @@ func show_restart() -> void:
 	result_anim_player.play("default")
 	update_result_screen()
 	result_screen.visible = true
+	pause_ui.visible = false
 	pass
 
 func update_minimap() -> void:
