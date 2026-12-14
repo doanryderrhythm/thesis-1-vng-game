@@ -269,3 +269,12 @@ func get_chase_targets() -> Array[Node2D]:
 		if is_instance_valid(avatar):
 			targets.append(avatar)
 	return targets
+
+func get_surviving_player_positions() -> Array[Vector2]:
+	var positions: Array[Vector2] = []
+	if is_instance_valid(GameManager.player) and not GameManager.player.is_dead:
+		positions.append(GameManager.player.global_position)
+	for avatar in remote_avatars.values():
+		if is_instance_valid(avatar) and avatar.visible:
+			positions.append(avatar.global_position)
+	return positions

@@ -249,12 +249,25 @@ func _on_lazer_timer_timeout() -> void:
 	if not _can_spawn_online_weapons():
 		return
 
-	if not is_instance_valid(GameManager.player):
-		return
+	var spawn_position: Vector2
+	if GameManager.is_online_session():
+		var player_spawner: OnlinePlayerSpawner = get_tree().current_scene.find_child(
+			"OnlinePlayers") as OnlinePlayerSpawner
+		if not is_instance_valid(player_spawner):
+			return
+		var surviving_player_positions: Array[Vector2] = \
+			player_spawner.get_surviving_player_positions()
+		if surviving_player_positions.is_empty():
+			return
+		spawn_position = surviving_player_positions.pick_random()
+	else:
+		if not is_instance_valid(GameManager.player):
+			return
+		spawn_position = GameManager.player.global_position
 	
 	_spawn_weapon(
 		WeaponType.LAZER,
-		GameManager.player.global_position,
+		spawn_position,
 		randf_range(0.0, TAU),
 		lazer_warn_time,
 		lazer_harm_time
