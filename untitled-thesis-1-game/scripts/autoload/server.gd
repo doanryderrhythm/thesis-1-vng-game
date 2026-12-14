@@ -23,6 +23,7 @@ signal room_update_completed(success: bool, message: String)
 signal room_details_changed(room_info: Dictionary)
 signal game_start_completed(success: bool, message: String)
 signal online_player_death_state_changed(inactive_player_id: int, all_players_dead: bool)
+signal team_score_received(score: int)
 signal remote_player_transform_received(player_id: int, position: Vector2, rotation: float)
 signal remote_player_bullet_received(position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float)
 signal enemy_bullet_received(room_x: int, room_y: int, position: Vector2, speed: float, angle: float, damage: float, texture_path: String, angular_velocity: float, bullet_color: Color)
@@ -158,6 +159,9 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("any_peer") func request_enemy_killed(_room_x: int, _room_y: int, _enemy_id: int) -> void:
 	pass
 
+@rpc("any_peer") func request_team_score_change(_score_delta: int) -> void:
+	pass
+
 @rpc("any_peer") func request_enemy_damaged(
 	_room_x: int, _room_y: int, _enemy_id: int, _damage: float) -> void:
 	pass
@@ -281,6 +285,9 @@ func submit_profile(profile: Dictionary) -> void:
 		if player_info.get("player_id") == inactive_player_id:
 			starting_players.remove_at(player_index)
 	online_player_death_state_changed.emit(inactive_player_id, all_players_dead)
+
+@rpc("authority") func team_score_updated(score: int) -> void:
+	team_score_received.emit(score)
 
 @rpc("authority", "call_remote", "unreliable_ordered") func player_transform_updated(
 	player_id: int, position: Vector2, rotation: float) -> void:

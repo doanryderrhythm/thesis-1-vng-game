@@ -177,6 +177,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"members": [player_id],
 		"game_started": false,
 		"game_in_progress": false,
+		"team_score": 0,
 		"dead_players": {},
 		"current_room_x": 0,
 		"current_room_y": 0,
@@ -304,6 +305,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	var room_seed: int = randi()
 	room["game_started"] = true
 	room["game_in_progress"] = false
+	room["team_score"] = 0
 	room["dead_players"] = {}
 	room["current_room_x"] = 0
 	room["current_room_y"] = 0
@@ -777,6 +779,26 @@ func _is_finite_number(value: Variant) -> bool:
 		if member_id != player_id:
 			rpc_id(member_id, "enemy_killed", id_x, id_y, enemy_id)
 
+@rpc("any_peer") func request_team_score_change(score_delta: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or score_delta not in [-25, 1, 20, 100]:
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_started", false) \
+		or (score_delta > 0 and room.get("owner_id") != player_id):
+		return
+
+	var team_score: int = int(room.get("team_score", 0)) + score_delta
+	room["team_score"] = team_score
+	rooms[room_id] = room
+	for member_id in room["members"]:
+		rpc_id(member_id, "team_score_updated", team_score)
+
 @rpc("any_peer") func request_collectible_spawn(
 	id_x: int, id_y: int, collectible_id: int, scene_path: String,
 	position: Vector2, velocity: Vector2) -> void:
@@ -1072,6 +1094,9 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 	pass
 
 @rpc("authority") func enemy_killed(_room_x: int, _room_y: int, _enemy_id: int) -> void:
+	pass
+
+@rpc("authority") func team_score_updated(_score: int) -> void:
 	pass
 
 @rpc("authority") func enemy_damage_requested(

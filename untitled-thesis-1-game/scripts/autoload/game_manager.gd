@@ -90,6 +90,7 @@ func _ready() -> void:
 	Server.enemy_spawn_received.connect(_on_online_enemy_spawn_received)
 	Server.enemy_transform_received.connect(_on_online_enemy_transform_received)
 	Server.enemy_killed_received.connect(_on_online_enemy_killed_received)
+	Server.team_score_received.connect(_on_online_team_score_received)
 	Server.enemy_health_received.connect(_on_online_enemy_health_received)
 	Server.enemy_damage_request_received.connect(_on_online_enemy_damage_requested)
 	Server.collectible_spawn_received.connect(_on_online_collectible_spawn_received)
@@ -212,7 +213,19 @@ func set_up_enemies() -> void:
 	enemy_scenes = listener.enemies
 
 func add_score(num: int) -> void:
+	if is_online_session():
+		var error: Error = Server.rpc_id(1, "request_team_score_change", num)
+		if error != OK:
+			push_error("Could not send team score change (error %d)" % error)
+		return
+
 	total_score += num
+	score_change.emit()
+
+func _on_online_team_score_received(score: int) -> void:
+	if not is_online_session():
+		return
+	total_score = score
 	score_change.emit()
 	
 func add_coin(num: int) -> void:
