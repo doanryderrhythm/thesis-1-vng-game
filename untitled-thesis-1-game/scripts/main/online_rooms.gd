@@ -148,7 +148,7 @@ func _on_room_item_join_requested(room_id: int) -> void:
 	if not Server.is_authenticated:
 		push_error("Cannot join a room before connecting to the game server")
 		return
-
+	
 	room_join_pending = true
 	var error: Error = Server.rpc_id(1, "join_room", room_id)
 	if error != OK:

@@ -104,6 +104,7 @@ func _update_room_info(room_info: Dictionary) -> void:
 	room_name_label.text = room_name
 	update_room_button.visible = host_id == multiplayer.get_unique_id()
 	play_button.visible = host_id == multiplayer.get_unique_id()
+	play_button.disabled = current_players < 2
 	room_name_input.text = room_name
 	selected_room_type = room_type
 	room_type_normal.button_pressed = room_type == GameManager.LevelType.LEVEL_NORMAL
