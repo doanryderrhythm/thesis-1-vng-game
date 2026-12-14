@@ -279,12 +279,14 @@ func instantiate_reward(id: String, reward: PackedScene) -> void:
 		num = randi_range(1, 10)
 	
 	for i in range(num):
-		var reward_scene = reward.instantiate()
-		var parent = get_tree().current_scene.find_child(ValueStorer.rewards_node)
-		if parent:
-			parent.call_deferred("add_child", reward_scene)
-			reward_scene.position = self.position
-	pass
+		if GameManager.is_online_session():
+			GameManager.spawn_online_collectible(reward, global_position)
+		else:
+			var reward_scene = reward.instantiate()
+			var parent = get_tree().current_scene.find_child(ValueStorer.rewards_node)
+			if parent:
+				parent.call_deferred("add_child", reward_scene)
+				reward_scene.position = self.position
 
 func emit_dead_signal() -> void:
 	dead.emit()

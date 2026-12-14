@@ -6,6 +6,14 @@ var max_players = 100
 
 const TOKEN_LIFETIME_SECONDS: int = 24 * 60 * 60
 const PROFILE_DATABASE_PATH: String = "user://account_profiles.json"
+const ONLINE_COLLECTIBLE_SCENE_PATHS := [
+	"res://scenes/collectibles/coin.tscn",
+	"res://scenes/collectibles/heal_collectible.tscn",
+	"res://scenes/collectibles/shoot_collectible.tscn",
+	"res://scenes/collectibles/dash_collectible.tscn",
+	"res://scenes/collectibles/damage_collectible.tscn",
+	"res://scenes/collectibles/speed_collectible.tscn"
+]
 
 var expected_tokens: Dictionary = {}
 var authenticated_accounts: Dictionary = {}
@@ -174,6 +182,8 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 		"player_room_entries": {},
 		"spawned_enemy_ids": {},
 		"killed_enemy_ids": {},
+		"spawned_collectible_ids": {},
+		"picked_collectible_ids": {},
 		"spawned_weapon_ids": {},
 		"finished_weapon_ids": {},
 		"activated_weapon_ids": {}
@@ -299,6 +309,8 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["spawned_enemy_ids"] = {}
 	room["enemy_healths"] = {}
 	room["killed_enemy_ids"] = {}
+	room["spawned_collectible_ids"] = {}
+	room["picked_collectible_ids"] = {}
 	room["spawned_weapon_ids"] = {}
 	room["finished_weapon_ids"] = {}
 	room["activated_weapon_ids"] = {}
@@ -710,6 +722,69 @@ func _is_finite_number(value: Variant) -> bool:
 		if member_id != player_id:
 			rpc_id(member_id, "enemy_killed", id_x, id_y, enemy_id)
 
+@rpc("any_peer") func request_collectible_spawn(
+	id_x: int, id_y: int, collectible_id: int, scene_path: String,
+	position: Vector2, velocity: Vector2) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) \
+		or collectible_id < 0 \
+		or scene_path not in ONLINE_COLLECTIBLE_SCENE_PATHS \
+		or not position.is_finite() \
+		or not velocity.is_finite():
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if room.get("owner_id") != player_id \
+		or not room.get("game_in_progress", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var spawned_collectible_ids: Dictionary = room.get("spawned_collectible_ids", {})
+	if spawned_collectible_ids.has(collectible_id):
+		return
+	spawned_collectible_ids[collectible_id] = true
+	room["spawned_collectible_ids"] = spawned_collectible_ids
+	rooms[room_id] = room
+
+	for member_id in room["members"]:
+		if member_id != player_id:
+			rpc_id(
+				member_id, "collectible_spawned",
+				id_x, id_y, collectible_id,
+				scene_path, position, velocity
+			)
+
+@rpc("any_peer") func request_collectible_pickup(
+	id_x: int, id_y: int, collectible_id: int) -> void:
+	var player_id: int = multiplayer.get_remote_sender_id()
+	if not authenticated_accounts.has(player_id) or collectible_id < 0:
+		return
+
+	var room_id := _find_player_room_id(player_id)
+	if room_id == -1:
+		return
+	var room: Dictionary = rooms[room_id]
+	if not room.get("game_started", false) \
+		or room.get("current_room_x") != id_x \
+		or room.get("current_room_y") != id_y:
+		return
+
+	var spawned_collectible_ids: Dictionary = room.get("spawned_collectible_ids", {})
+	var picked_collectible_ids: Dictionary = room.get("picked_collectible_ids", {})
+	if not spawned_collectible_ids.has(collectible_id) \
+		or picked_collectible_ids.has(collectible_id):
+		return
+	picked_collectible_ids[collectible_id] = true
+	room["picked_collectible_ids"] = picked_collectible_ids
+	rooms[room_id] = room
+
+	for member_id in room["members"]:
+		rpc_id(member_id, "collectible_picked_up", id_x, id_y, collectible_id, player_id)
+
 @rpc("any_peer") func request_enemy_damaged(
 	id_x: int, id_y: int, enemy_id: int, damage: float) -> void:
 	var player_id: int = multiplayer.get_remote_sender_id()
@@ -936,6 +1011,15 @@ func _send_game_start_result(player_id: int, success: bool, message: String) -> 
 
 @rpc("authority") func enemy_health_updated(
 	_room_x: int, _room_y: int, _enemy_id: int, _health: float) -> void:
+	pass
+
+@rpc("authority") func collectible_spawned(
+	_room_x: int, _room_y: int, _collectible_id: int, _scene_path: String,
+	_position: Vector2, _velocity: Vector2) -> void:
+	pass
+
+@rpc("authority") func collectible_picked_up(
+	_room_x: int, _room_y: int, _collectible_id: int, _player_id: int) -> void:
 	pass
 
 @rpc("authority") func start_game_result(_success: bool, _message: String) -> void:

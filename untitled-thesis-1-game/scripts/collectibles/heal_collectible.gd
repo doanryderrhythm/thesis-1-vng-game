@@ -9,6 +9,4 @@ func take_effect() -> void:
 	pass
 
 func _on_interact_area_2d_interact(_area: Area2D) -> void:
-	take_effect()
-	play_audio(AudioStorer.collectible_collect, _area)
-	pass # Replace with function body.
+	try_collect(_area)

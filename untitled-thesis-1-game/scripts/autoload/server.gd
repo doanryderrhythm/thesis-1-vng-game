@@ -31,6 +31,8 @@ signal enemy_transform_received(room_x: int, room_y: int, enemy_id: int, positio
 signal enemy_killed_received(room_x: int, room_y: int, enemy_id: int)
 signal enemy_health_received(room_x: int, room_y: int, enemy_id: int, health: float)
 signal enemy_damage_request_received(room_x: int, room_y: int, enemy_id: int, damage: float)
+signal collectible_spawn_received(room_x: int, room_y: int, collectible_id: int, scene_path: String, position: Vector2, velocity: Vector2)
+signal collectible_pickup_received(room_x: int, room_y: int, collectible_id: int, player_id: int)
 signal weapon_event_received(room_x: int, room_y: int, event: Dictionary)
 signal weapon_transform_received(room_x: int, room_y: int, weapon_id: int, position: Vector2, rotation: float)
 
@@ -161,6 +163,15 @@ func submit_profile(profile: Dictionary) -> void:
 
 @rpc("any_peer") func request_enemy_health_update(
 	_room_x: int, _room_y: int, _enemy_id: int, _health: float) -> void:
+	pass
+
+@rpc("any_peer") func request_collectible_spawn(
+	_room_x: int, _room_y: int, _collectible_id: int, _scene_path: String,
+	_position: Vector2, _velocity: Vector2) -> void:
+	pass
+
+@rpc("any_peer") func request_collectible_pickup(
+	_room_x: int, _room_y: int, _collectible_id: int) -> void:
 	pass
 
 @rpc("any_peer", "call_remote", "unreliable_ordered") func update_enemy_transform(
@@ -303,6 +314,17 @@ func submit_profile(profile: Dictionary) -> void:
 @rpc("authority") func enemy_health_updated(
 	room_x: int, room_y: int, enemy_id: int, health: float) -> void:
 	enemy_health_received.emit(room_x, room_y, enemy_id, health)
+
+@rpc("authority") func collectible_spawned(
+	room_x: int, room_y: int, collectible_id: int, scene_path: String,
+	position: Vector2, velocity: Vector2) -> void:
+	collectible_spawn_received.emit(
+		room_x, room_y, collectible_id, scene_path, position, velocity
+	)
+
+@rpc("authority") func collectible_picked_up(
+	room_x: int, room_y: int, collectible_id: int, player_id: int) -> void:
+	collectible_pickup_received.emit(room_x, room_y, collectible_id, player_id)
 
 @rpc("authority") func enemy_damage_requested(
 	room_x: int, room_y: int, enemy_id: int, damage: float) -> void:

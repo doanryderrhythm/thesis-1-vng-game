@@ -61,6 +61,9 @@ var room_completion_pending: bool = false
 var next_online_enemy_id: int = 0
 var online_enemies: Dictionary = {}
 var defeated_online_enemy_ids: Dictionary = {}
+var next_online_collectible_id: int = 0
+var online_collectibles: Dictionary = {}
+var collected_online_collectible_ids: Dictionary = {}
 
 # STATS
 var is_going: bool = false
@@ -89,6 +92,8 @@ func _ready() -> void:
 	Server.enemy_killed_received.connect(_on_online_enemy_killed_received)
 	Server.enemy_health_received.connect(_on_online_enemy_health_received)
 	Server.enemy_damage_request_received.connect(_on_online_enemy_damage_requested)
+	Server.collectible_spawn_received.connect(_on_online_collectible_spawn_received)
+	Server.collectible_pickup_received.connect(_on_online_collectible_pickup_received)
 	online_host_changed.connect(_on_online_host_changed)
 
 func reset() -> void:
@@ -99,6 +104,9 @@ func reset() -> void:
 	next_online_enemy_id = 0
 	online_enemies.clear()
 	defeated_online_enemy_ids.clear()
+	next_online_collectible_id = 0
+	online_collectibles.clear()
+	collected_online_collectible_ids.clear()
 	active_room_generation_seed = Server.starting_room_seed
 	Server.starting_room_seed = -1
 	
@@ -164,6 +172,15 @@ func _on_online_host_changed(_previous_host_id: int, _new_host_id: int) -> void:
 			highest_enemy_id = maxi(highest_enemy_id, enemy_id)
 	next_online_enemy_id = highest_enemy_id + 1
 
+	var highest_collectible_id: int = -1
+	for collectible_id in online_collectibles.keys():
+		if typeof(collectible_id) == TYPE_INT:
+			highest_collectible_id = maxi(highest_collectible_id, collectible_id)
+	for collectible_id in collected_online_collectible_ids.keys():
+		if typeof(collectible_id) == TYPE_INT:
+			highest_collectible_id = maxi(highest_collectible_id, collectible_id)
+	next_online_collectible_id = highest_collectible_id + 1
+
 func _process(delta: float) -> void:
 	if is_going:
 		survival_time += delta
@@ -200,6 +217,97 @@ func add_score(num: int) -> void:
 func add_coin(num: int) -> void:
 	in_level_coins += num
 	coin_change.emit()
+
+func request_online_collectible_pickup(collectible: BaseCollectible) -> bool:
+	if not is_online_session() or collectible.online_collectible_id < 0:
+		return false
+
+	var error: Error = Server.rpc_id(
+		1,
+		"request_collectible_pickup",
+		current_id_x, current_id_y,
+		collectible.online_collectible_id
+	)
+	if error != OK:
+		push_error("Could not request collectible pickup (error %d)" % error)
+		return false
+	return true
+
+func spawn_online_collectible(reward: PackedScene, spawn_position: Vector2) -> void:
+	if not is_online_session() or not is_online_enemy_authority():
+		return
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.rewards_node)
+	if parent == null:
+		push_error("Rewards node not found!")
+		return
+
+	var collectible: BaseCollectible = reward.instantiate() as BaseCollectible
+	if collectible == null:
+		push_error("Reward scene '%s' is not a BaseCollectible" % reward.resource_path)
+		return
+
+	var collectible_id: int = next_online_collectible_id
+	next_online_collectible_id += 1
+	collectible.online_collectible_id = collectible_id
+	if collectible is Coin:
+		collectible.online_initial_velocity = Vector2(
+			randf_range(-700.0, 700.0),
+			randf_range(-700.0, 700.0)
+		)
+	collectible.position = spawn_position
+	online_collectibles[collectible_id] = collectible
+	parent.call_deferred("add_child", collectible)
+
+	var error: Error = Server.rpc_id(
+		1,
+		"request_collectible_spawn",
+		current_id_x, current_id_y,
+		collectible_id, reward.resource_path, spawn_position,
+		collectible.online_initial_velocity
+	)
+	if error != OK:
+		push_error("Could not send collectible spawn (error %d)" % error)
+
+func _on_online_collectible_spawn_received(
+	room_x: int, room_y: int, collectible_id: int, scene_path: String,
+	position: Vector2, velocity: Vector2) -> void:
+	if not is_online_session() \
+		or current_id_x != room_x \
+		or current_id_y != room_y \
+		or collectible_id < 0 \
+		or collected_online_collectible_ids.has(collectible_id):
+		return
+	var existing: BaseCollectible = online_collectibles.get(collectible_id)
+	if is_instance_valid(existing):
+		return
+	if not scene_path.begins_with("res://scenes/collectibles/"):
+		return
+	var collectible_scene: PackedScene = load(scene_path) as PackedScene
+	if collectible_scene == null:
+		return
+
+	var parent = get_tree().current_scene.find_child(ValueStorer.rewards_node)
+	if parent == null:
+		return
+	var collectible: BaseCollectible = collectible_scene.instantiate() as BaseCollectible
+	if collectible == null:
+		return
+	collectible.online_collectible_id = collectible_id
+	collectible.online_initial_velocity = velocity
+	parent.add_child(collectible)
+	collectible.global_position = position
+	online_collectibles[collectible_id] = collectible
+
+func _on_online_collectible_pickup_received(
+	room_x: int, room_y: int, collectible_id: int, player_id: int) -> void:
+	if current_id_x != room_x or current_id_y != room_y:
+		return
+	collected_online_collectible_ids[collectible_id] = true
+	var collectible: BaseCollectible = online_collectibles.get(collectible_id)
+	online_collectibles.erase(collectible_id)
+	if is_instance_valid(collectible):
+		collectible.on_online_collected(player_id)
 
 func start_stage() -> void:
 	current_phase = stage_stats[current_level].phase_count
@@ -340,6 +448,7 @@ func remove_online_enemy(enemy_id: int) -> void:
 		online_enemies.erase(enemy_id)
 		if not enemy.is_dead:
 			enemy.is_dead = true
+			enemy.spawn_killed_particles()
 			enemy.call_deferred("emit_dead_signal")
 		enemy.queue_free()
 	elif has_pending_spawn:
@@ -562,7 +671,7 @@ func _complete_current_room() -> void:
 	room.call_deferred("start_stage", false)
 	is_going = false
 	if is_online_session():
-		destroy_everything()
+		destroy_everything(false)
 		current_enemies_num = 0
 	end_level.emit()
 	if current_level < stage_stats.size() - 1:
@@ -653,7 +762,7 @@ func delete_room(_id_x: int, _id_y: int) -> void:
 		return is_instance_valid(room)
 	)
 
-func destroy_everything() -> void:
+func destroy_everything(clear_rewards: bool = true) -> void:
 	var play_scene = get_tree().current_scene
 	
 	var enemies_node = play_scene.find_child(ValueStorer.enemies_node)
@@ -665,8 +774,9 @@ func destroy_everything() -> void:
 		if is_instance_valid(obj): obj.queue_free()
 	for obj in enemy_particles_node.get_children():
 		if is_instance_valid(obj): obj.queue_free()
-	for obj in rewards_node.get_children():
-		if is_instance_valid(obj): obj.queue_free()
+	if clear_rewards:
+		for obj in rewards_node.get_children():
+			if is_instance_valid(obj): obj.queue_free()
 	for obj in bullet_node.get_children():
 		if is_instance_valid(obj): obj.reset_bullet()
 	

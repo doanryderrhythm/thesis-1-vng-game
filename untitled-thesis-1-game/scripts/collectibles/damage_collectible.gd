@@ -8,3 +8,6 @@ func take_effect() -> void:
 			EventBus.destroy_yourself.emit()
 	queue_free()
 	pass
+
+func get_collectible_audio() -> AudioStreamWAV:
+	return null
