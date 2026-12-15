@@ -203,6 +203,9 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	if not rooms.has(room_id):
 		_send_room_join_result(player_id, false, "Room no longer exists", {})
 		return
+	if rooms[room_id].get("game_started", false):
+		_send_room_join_result(player_id, false, "Room is already in a game", {})
+		return
 
 	var current_room_id := _find_player_room_id(player_id)
 	if current_room_id == room_id:
@@ -321,6 +324,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["finished_weapon_ids"] = {}
 	room["activated_weapon_ids"] = {}
 	rooms[room_id] = room
+	_broadcast_room_list()
 	for member_id in room["members"]:
 		rpc_id(member_id, "start_game_started", room["room_type"], room_seed, players)
 	_send_game_start_result(player_id, true, "")
@@ -364,6 +368,7 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	room["retry_players"] = {}
 	room["player_room_entries"] = {}
 	rooms[room_id] = room
+	_broadcast_room_list()
 	for member_id in members:
 		rpc_id(member_id, "return_to_online_lobby")
 
@@ -1218,6 +1223,8 @@ func _get_room_list() -> Array[Dictionary]:
 	var room_ids: Array = rooms.keys()
 	room_ids.sort()
 	for room_id in room_ids:
+		if rooms[room_id].get("game_started", false):
+			continue
 		var room: Dictionary = rooms[room_id].duplicate(true)
 		room.erase("owner_id")
 		room.erase("members")

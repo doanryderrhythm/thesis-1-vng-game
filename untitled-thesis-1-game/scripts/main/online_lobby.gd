@@ -30,6 +30,11 @@ var game_start_pending: bool = false
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color(0.191, 0.191, 0.191, 1.0))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	
+	MusicManager.reset_pitch()
+	MusicManager.toggle_filter_effect(false)
+	MusicManager.change_music(MusicManager.main_menu_music)
+	
 	room_type_normal.pressed.connect(_on_room_type_normal_pressed)
 	room_type_terrain.pressed.connect(_on_room_type_terrain_pressed)
 	room_type_icy.pressed.connect(_on_room_type_icy_pressed)
