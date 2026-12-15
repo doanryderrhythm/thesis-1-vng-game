@@ -5,6 +5,7 @@ const spawn_radius: float = 180.0
 const transform_sync_interval: float = 0.05
 const remote_interpolation_speed: float = 12.0
 const player_sprite_rotation_offset: float = PI / 2.0
+const remote_name_label_offset: Vector2 = Vector2(-130.0, -95.0)
 
 @onready var player_listener: PlayerListener = preload("res://resources/player/player_listener.tres")
 
@@ -101,11 +102,12 @@ func _spawn_players() -> void:
 		var name_label := Label.new()
 		name_label.text = player_name
 		name_label.theme = preload("res://themes/text_theme.tres")
-		name_label.position = Vector2(-130.0, -95.0)
+		name_label.position = avatar.position + remote_name_label_offset
 		name_label.size = Vector2(260.0, 40.0)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_label.add_theme_font_size_override("font_size", 32)
-		avatar.add_child(name_label)
+		name_label.z_index = avatar.z_index + 1
+		add_child(name_label)
 		remote_name_labels[peer_id] = name_label
 
 func _send_local_transform(delta: float) -> void:
@@ -141,6 +143,9 @@ func _on_online_player_death_state_changed(
 	var avatar: Sprite2D = remote_avatars[player_id]
 	if is_instance_valid(avatar):
 		avatar.visible = false
+		var name_label: Label = remote_name_labels[player_id]
+		if is_instance_valid(name_label):
+			name_label.visible = false
 
 func _on_room_details_changed(room_info: Dictionary) -> void:
 	if not is_online_game:
@@ -172,6 +177,9 @@ func _on_room_details_changed(room_info: Dictionary) -> void:
 		if is_instance_valid(avatar):
 			avatar.visible = false
 			avatar.queue_free()
+		var name_label: Label = remote_name_labels[player_id]
+		if is_instance_valid(name_label):
+			name_label.queue_free()
 		remote_avatars.erase(player_id)
 		remote_name_labels.erase(player_id)
 		remote_positions.erase(player_id)
@@ -245,7 +253,7 @@ func _update_remote_avatars(delta: float) -> void:
 		avatar.global_position = avatar.global_position.lerp(target_position, weight)
 		avatar.global_rotation = lerp_angle(avatar.global_rotation, target_rotation, weight)
 		var name_label: Label = remote_name_labels[peer_id]
-		name_label.rotation = -avatar.rotation
+		name_label.position = avatar.position + remote_name_label_offset
 
 func _get_player_stats(player_code: String, peer_id: int) -> PlayerStats:
 	for stats in player_listener.players:
