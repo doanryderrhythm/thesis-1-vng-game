@@ -491,11 +491,19 @@ func _send_profile_save_result(player_id: int, success: bool, message: String) -
 	var player_room_entries: Dictionary = room.get("player_room_entries", {})
 	player_room_entries.erase(player_id)
 	room["player_room_entries"] = player_room_entries
+	var host_changed: bool = false
+	if room.get("owner_id") == player_id:
+		var active_members: Array = _get_active_room_members(room)
+		if not active_members.is_empty():
+			room["owner_id"] = active_members[0]
+			host_changed = true
 	rooms[room_id] = room
 	_broadcast_player_death_state(room, player_id)
-	_broadcast_game_room_entries(room)
+	if host_changed:
+		_broadcast_room_details(room_id)
 
 	if not room.get("game_in_progress", false):
+		_broadcast_game_room_entries(room)
 		var ready_room: Dictionary = _get_ready_game_room(room)
 		if not ready_room.is_empty():
 			_start_game_room(

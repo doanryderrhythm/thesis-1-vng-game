@@ -177,8 +177,6 @@ func _on_room_details_changed(room_info: Dictionary) -> void:
 		remote_positions.erase(player_id)
 		remote_rotations.erase(player_id)
 
-	GameManager.set_online_room_entry_labels_visible(true)
-
 func _on_remote_player_bullet_received(
 	_position: Vector2, _speed: float, _angle: float, _damage: float, _texture_path: String, _angular_velocity: float) -> void:
 	if not is_online_game:
