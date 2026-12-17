@@ -615,6 +615,19 @@ func _spawn_remote_weapon_projectile(event: Dictionary) -> void:
 	bullet.modulate = event["color"]
 	bullet.reparent(parent)
 
+func _get_snow_spawn_position(
+	begin_point: Vector2, end_point: Vector2, snow_rng: RandomNumberGenerator
+) -> Vector2:
+	if snow_rng == null:
+		return Vector2(
+			randf_range(begin_point.x, end_point.x),
+			randf_range(begin_point.y, end_point.y)
+		)
+	return Vector2(
+		snow_rng.randf_range(begin_point.x, end_point.x),
+		snow_rng.randf_range(begin_point.y, end_point.y)
+	)
+
 func respawn_snow() -> void:
 	if is_executed:
 		return
@@ -623,16 +636,20 @@ func respawn_snow() -> void:
 		return
 	
 	for i in snow_count:
+		var snow_rng: RandomNumberGenerator
+		if GameManager.is_online_session() and GameManager.active_room_generation_seed >= 0:
+			snow_rng = RandomNumberGenerator.new()
+			snow_rng.seed = GameManager.active_room_generation_seed \
+				+ id_x * 73856093 + id_y * 19349663 + i * 83492791
+
 		var begin_point: Vector2 = bomb_way_points.get_child(0).position
 		var end_point: Vector2 = bomb_way_points.get_child(1).position
-		var confirmed_position: Vector2 = Vector2(
-			randf_range(begin_point.x, end_point.x),
-			randf_range(begin_point.y, end_point.y)
+		var confirmed_position: Vector2 = _get_snow_spawn_position(
+			begin_point, end_point, snow_rng
 		)
 		while not is_valid_position(confirmed_position, ValueStorer.bomb_radius):
-			confirmed_position = Vector2(
-				randf_range(begin_point.x, end_point.x),
-				randf_range(begin_point.y, end_point.y)
+			confirmed_position = _get_snow_spawn_position(
+				begin_point, end_point, snow_rng
 			)
 		
 		var new_snow = snow_scene.instantiate()
